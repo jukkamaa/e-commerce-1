@@ -126,21 +126,21 @@ services:
   # (Currently commented out until Dockerfiles are ready)
   # =========================================================================
   
-  # api:
-  #   build: ../backend # Build context from parent backend folder
-  #   container_name: ecommerce-api
-  #   env_file:
-  #     - ./env/.env
-  #   ports:
-  #     - "${API_PORT}:8080" # Expose API port
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy # Wait for DB healthcheck
-  #     rabbitmq:
-  #       condition: service_started
-  #     elasticsearch:
-  #       condition: service_started
-  #
+  api:
+    build: ../backend # Build context from parent backend folder
+    container_name: ecommerce-api
+    env_file:
+      - ./env/.env
+    ports:
+      - "${API_PORT}:8080" # Expose API port
+    depends_on:
+      postgres:
+        condition: service_healthy # Wait for DB healthcheck
+      rabbitmq:
+        condition: service_started
+      elasticsearch:
+        condition: service_started
+  
   # frontend:
   #   build: ../frontend # Build context from parent frontend folder
   #   container_name: ecommerce-frontend
