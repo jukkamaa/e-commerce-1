@@ -140,6 +140,8 @@ services:
         condition: service_started
       elasticsearch:
         condition: service_started
+    environment:
+      POSTGRES_PORT: 5432 # Override env file (which has 5433 for host) to use internal port
   
   # frontend:
   #   build: ../frontend # Build context from parent frontend folder

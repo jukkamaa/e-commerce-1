@@ -2,6 +2,7 @@
 New command:
 ```
 docker compose --env-file infra/env/.env -f infra/compose.yaml up -d --build
+
 ```
 
 

@@ -1,0 +1,84 @@
+package repo
+
+import (
+	"context" // Context for DB operations.
+	"errors"  // Sentinel error checks.
+	"time"    // Expiration timestamps.
+
+	"github.com/jackc/pgx/v5"       // ErrNoRows
+	"github.com/jackc/pgx/v5/pgxpool" // Pool
+)
+
+// TokenRepo manages refresh token persistence.
+// Principle: store only hashed refresh tokens (never raw token).
+type TokenRepo struct {
+	pool *pgxpool.Pool // Shared DB pool.
+}
+
+// NewTokenRepo constructs a TokenRepo.
+func NewTokenRepo(pool *pgxpool.Pool) *TokenRepo {
+	return &TokenRepo{pool: pool} // Save pool.
+}
+
+// Create stores a refresh token hash in DB and returns its row id.
+// replacedBy can be nil now; used during rotation.
+func (r *TokenRepo) Create(ctx context.Context, userID string, tokenHash string, expiresAt time.Time, replacedBy *string) (string, error) {
+	var id string // Resulting refresh_tokens.id
+
+	// Insert refresh token record.
+	err := r.pool.QueryRow(ctx, `
+		INSERT INTO refresh_tokens (user_id, token_hash, expires_at, replaced_by)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id
+	`, userID, tokenHash, expiresAt, replacedBy).Scan(&id)
+
+	if err != nil { // Return error if insert fails.
+		return "", err
+	}
+	return id, nil // Return row id.
+}
+
+// FindActiveByHash finds a refresh token record by hash that is not revoked and not expired.
+func (r *TokenRepo) FindActiveByHash(ctx context.Context, tokenHash string) (string, string, time.Time, error) {
+	var id string         // refresh_tokens.id
+	var userID string     // refresh_tokens.user_id
+	var expiresAt time.Time // refresh_tokens.expires_at
+
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, user_id, expires_at
+		FROM refresh_tokens
+		WHERE token_hash = $1
+		  AND revoked_at IS NULL
+		  AND expires_at > now()
+	`, tokenHash).Scan(&id, &userID, &expiresAt)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", time.Time{}, ErrNotFound
+		}
+		return "", "", time.Time{}, err
+	}
+
+	return id, userID, expiresAt, nil
+}
+
+// Revoke marks a refresh token row as revoked (logout).
+func (r *TokenRepo) Revoke(ctx context.Context, id string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE refresh_tokens
+		SET revoked_at = now()
+		WHERE id = $1
+	`, id)
+	return err
+}
+
+// RevokeAndRotate revokes old token and links it to new token id (rotation).
+func (r *TokenRepo) RevokeAndRotate(ctx context.Context, oldID string, newID string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE refresh_tokens
+		SET revoked_at = now(),
+		    replaced_by = $2
+		WHERE id = $1
+	`, oldID, newID)
+	return err
+}

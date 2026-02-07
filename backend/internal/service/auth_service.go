@@ -1,0 +1,213 @@
+package service
+
+import (
+	"context" // Context for DB calls.
+	"errors"  // Error handling.
+	"time"    // Token expiry durations.
+
+	"ecommerce/internal/config" // Config for JWT secrets.
+	// Domain User type.
+	"ecommerce/internal/repo" // Repo interfaces/sentinels.
+	"ecommerce/internal/util" // Password hashing + token utils.
+
+	"github.com/golang-jwt/jwt/v5" // JWT creation & validation.
+)
+
+// AuthService implements register/login/refresh/logout.
+// Principle: handlers only translate HTTP <-> service calls; service owns the logic.
+type AuthService struct {
+	cfg    config.Config   // Contains JWT secrets etc.
+	users  *repo.UserRepo  // User repository to read/write users.
+	tokens *repo.TokenRepo // Token repository to store refresh token hashes.
+}
+
+// NewAuthService constructs AuthService.
+func NewAuthService(cfg config.Config, users *repo.UserRepo, tokens *repo.TokenRepo) *AuthService {
+	return &AuthService{cfg: cfg, users: users, tokens: tokens} // Save dependencies.
+}
+
+// AuthResult represents what login/register returns to HTTP layer.
+type AuthResult struct {
+	AccessToken  string // JWT access token for Authorization header.
+	RefreshToken string // Raw refresh token (to be stored as httpOnly cookie).
+	UserID       string // User id.
+	Role         string // User role.
+}
+
+// --- REGISTER ---
+
+// Register creates a user and returns tokens.
+// Principle: hash password, store user, then issue tokens.
+func (s *AuthService) Register(ctx context.Context, email string, password string) (*AuthResult, error) {
+	// Hash password using bcrypt.
+	pwHash, err := util.HashPassword(password) // Convert password to secure hash.
+	if err != nil {                            // If hashing fails, return.
+		return nil, err
+	}
+
+	// Create user in DB with default role "user".
+	userID, err := s.users.Create(ctx, email, &pwHash, "user") // Insert into users.
+	if err != nil {                                            // If email already exists (unique violation), error will propagate.
+		return nil, err
+	}
+
+	// Issue tokens for immediate login after registration.
+	return s.issueTokens(ctx, userID, "user") // Create JWT + refresh token.
+}
+
+// --- LOGIN ---
+
+// Login verifies credentials and returns tokens.
+// Principle: find user by email, compare bcrypt hash, issue tokens.
+func (s *AuthService) Login(ctx context.Context, email string, password string) (*AuthResult, error) {
+	u, err := s.users.GetByEmail(ctx, email) // Load user by email.
+	if err != nil {                          // If user not found or DB error.
+		return nil, err
+	}
+
+	// If password_hash is nil, user might be OAuth-only (no password set).
+	if u.PasswordHash == nil { // If no password exists...
+		return nil, errors.New("password login not available for this user") // In real app, return typed error.
+	}
+
+	// Verify password matches hash.
+	if err := util.CheckPassword(*u.PasswordHash, password); err != nil { // Compare bcrypt hash vs plain.
+		return nil, errors.New("invalid credentials") // Hide details (don't say if email exists).
+	}
+
+	// If ok, issue tokens.
+	return s.issueTokens(ctx, u.ID, u.Role)
+}
+
+// --- LOGOUT ---
+
+// Logout revokes a refresh token (if present).
+// Principle: logging out deletes the "membership card" from DB so it can't refresh.
+func (s *AuthService) Logout(ctx context.Context, rawRefreshToken string) error {
+	hash := util.HashToken(rawRefreshToken) // Hash raw token to locate DB record.
+
+	id, _, _, err := s.tokens.FindActiveByHash(ctx, hash) // Find active token record.
+	if err != nil {                                       // If already invalid, we can treat as success (idempotent) or return error.
+		return err
+	}
+
+	return s.tokens.Revoke(ctx, id) // Mark as revoked.
+}
+
+// issueTokens creates an access JWT + refresh token record in DB.
+// Principle: central token issuing function used by register / login / refresh.
+/*func (s *AuthService) issueTokens(ctx context.Context, userID string, role string) (*AuthResult, error) {
+
+	// --- Access token JWT ---
+	accessToken, err := s.newAccessJWT(userID, role) // Create signed JWT.
+
+	if err != nil {
+		return nil, err
+	}
+
+	// -- Refresh token (random string) ---
+	rawRefresh, err := util.NewRefreshToken() // Create cryptographically random token.
+
+	if err != nil {
+		return nil, err
+	}
+
+	refreshHash := util.HashToken(rawRefresh) // Hash before storing to DB.
+
+	// Refresh expiry: e.g. 7 days for dev.
+	expiresAt := time.Now().Add(7 * 24 * time.Hour) // Compute expiry timestamp.
+
+	// Insert refresh token hash into DB.
+	_, err = s.tokens.Create(ctx, userID, refreshHash, expiresAt, nil) // Store token hash.
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &AuthResult{
+		AccessToken:  accessToken, // Return access token to client.
+		RefreshToken: rawRefresh,  // Return refresh token to be set in httpOnly cookie.
+		UserID:       userID,      // Return user id.
+		Role:         role,        // Return role.
+	}, nil
+}*/
+
+// newAccessJWT builds and signs a JWT
+// Principle: JWT contains user_id + role; server signs it so it can't be forged.
+func (s *AuthService) newAccessJWT(userID string, role string) (string, error) {
+
+	now := time.Now() // Current time.
+
+	// JWT claims are like a "sealed envelope" that carries info (sub, exp, role)
+	claims := jwt.MapClaims{
+		"sub":  userID,
+		"role": role,                             // Custom claim for RBAC later.
+		"iat":  now.Unix(),                       // Issued at.
+		"exp":  now.Add(30 * time.Minute).Unix(), // Expires in 30 minutes.
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims) // Create token using HS256 algorithm.
+	return token.SignedString([]byte(s.cfg.JWTAccessSecret))   // Sign token with secret and return string.
+}
+
+// issueTokensWithRefreshID creates tokens and also returns the DB row id for the refresh token.
+// Principle: needed for rotation linking (old.replaced_by = newID).
+func (s *AuthService) issueTokensWithRefreshID(ctx context.Context, userID string, role string) (*AuthResult, string, error) {
+	accessToken, err := s.newAccessJWT(userID, role)
+	if err != nil {
+		return nil, "", err
+	}
+
+	rawRefresh, err := util.NewRefreshToken()
+	if err != nil {
+		return nil, "", err
+	}
+
+	refreshHash := util.HashToken(rawRefresh)
+	expiresAt := time.Now().Add(7 * 24 * time.Hour)
+
+	newRefreshRowID, err := s.tokens.Create(ctx, userID, refreshHash, expiresAt, nil)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return &AuthResult{
+		AccessToken:  accessToken,
+		RefreshToken: rawRefresh,
+		UserID:       userID,
+		Role:         role,
+	}, newRefreshRowID, nil
+}
+
+// issueTokens is a convenience wrapper when you don't need refresh row id.
+func (s *AuthService) issueTokens(ctx context.Context, userID string, role string) (*AuthResult, error) {
+	res, _, err := s.issueTokensWithRefreshID(ctx, userID, role)
+	return res, err
+}
+
+// Refresh rotates refresh token properly and returns new tokens.
+// Principle: 1) validate old refresh token, 2) issue new token, 3) revoke old token and link to new token.
+func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (*AuthResult, error) {
+	oldHash := util.HashToken(rawRefreshToken)
+
+	oldID, userID, _, err := s.tokens.FindActiveByHash(ctx, oldHash)
+	if err != nil {
+		return nil, err
+	}
+
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	res, newID, err := s.issueTokensWithRefreshID(ctx, u.ID, u.Role)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.tokens.RevokeAndRotate(ctx, oldID, newID); err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}

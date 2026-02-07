@@ -31,10 +31,21 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	r.Use(middleware.GinLogger()) // Logs method/path/status/latency and request id.
 	r.Use(gin.Recovery())         // Recovers from panics and prevents server crash.
 
-	// Build dependencies for products module:
-	productRepo := repo.NewProductRepo(pool) // Repo uses DB pool to run SQL.
-	productService := service.NewProductService(productRepo) // Service uses repo to implement use-cases.
-	productHandler := handler.NewProductHandler(productService) // Handler uses service to produce HTTP responses.
+	// -- Repos ---
+	productRepo := repo.NewProductRepo(pool) // Repo for catalog.
+	userRepo := repo.NewUserRepo(pool)       // Repo for users table.
+	tokenRepo := repo.NewTokenRepo(pool)     // Repo for refresh_tokens table.
+
+	// -- Services ---
+	productService := service.NewProductService(productRepo)			// Catalog service.
+	authService := service.NewAuthService(cfg, userRepo, tokenRepo)		// Auth service (JWT + bcrypt + refresh rotation)
+
+
+	// --- Handlers ---
+	productHandler := handler.NewProductHandler(productService)		// Catalog endpoints.
+	authHandler := handler.NewAuthHandler(cfg, authService)			// Auth endpoints.
+
+	// --- Public routes ---
 
 	// Health endpoint: verifies server + DB are alive.
 	r.GET("/healthz", handler.Healthz(pool)) // Returns {status:"ok"} or unhealthy if DB down.
@@ -42,9 +53,20 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	// Metrics endpoint: Prometheus scrapes this.
 	r.GET("/metrics", gin.WrapH(promhttp.Handler())) // Wraps standard net/http handler into Gin.
 
-	// Product endpoints:
-	r.GET("/products", productHandler.List)          // List products (with optional limit query).
-	r.GET("/products/:id", productHandler.GetByID)   // Get product by ID.
+	// Catalog
+	r.GET("/products", productHandler.List)				// Public list products.
+	r.GET("/products/:id", productHandler.GetByID)		// Public product detail.
+
+	// Auth
+	r.POST("/auth/register", authHandler.Register)		// Register new user.
+	r.POST("/auth/login", authHandler.Login)			// Login user.
+	r.POST("/auth/refresh", authHandler.Refresh)		// Get new access token using refresh cookie
+	r.POST("/auth/logout", authHandler.Logout)			// Logout (revoke refresh token)
+
+	// --- Protected routes group ---
+	protected := r.Group("/")							// Create new group for protected endpoints.
+	protected.Use(middleware.JWTAuth(cfg))				// Apply JWT middleware to all endpoints in this group
+	protected.GET("/me", authHandler.Me)				// Example protected endpoint.
 
 	return r // Return configured router.
 }
