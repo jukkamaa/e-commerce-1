@@ -13,7 +13,12 @@ func IsValidEmail(email string) bool {
 	return emailRe.MatchString(email)
 }
 
-// IsValidPassword checks minimun rules.
+// IsValidPassword checks minimun rules:
+// - must include least 1 upper case letter
+// - must include least 1 lower case letter
+// - must include least 1 number
+// - must include least 1 symbol (inluding punctatitons)
+// - must be least 8 char long (optionally max 128 char)
 func IsValidPassword(pw string) bool {
 	hasUpper := false
 	hasLower := false
