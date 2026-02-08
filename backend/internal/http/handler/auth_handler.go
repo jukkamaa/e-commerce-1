@@ -41,19 +41,19 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	var req RegisterRequest // Create request struct.
 
 	if err := c.ShouldBindJSON(&req); err != nil { // Parse JSON body into struct.
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
+		writeError(c, err)
 		return
 	}
 
 	// Basic validation
 	if req.Email == "" || req.Password == "" { // Ensure fields present
-		c.JSON(http.StatusBadRequest, gin.H{"error": "email and password required"})
+		writeError(c, service.ErrValidation)
 		return
 	}
 
 	res, err := h.svc.Register(c.Request.Context(), req.Email, req.Password) // Create user and tokens.
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "register failed"})
+		writeError(c, err)
 		return
 	}
 
@@ -72,18 +72,18 @@ func (h *AuthHandler) Register(c *gin.Context) {
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json"})
+		writeError(c, err)
 		return
 	}
 
 	if req.Email == "" || req.Password == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "email and password required"})
+		writeError(c, service.ErrValidation)
 		return
 	}
 
 	res, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+		writeError(c, err)
 		return
 	}
 
@@ -100,14 +100,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 // Principle: read refresh cookie, rotate token, return new access token.
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	refreshToken, err := c.Cookie("refresh_token") // Read httpOnly cookie.
-	if err != nil || refreshToken == "" {          // If missing...
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing refresh token"})
+	if err != nil || refreshToken == "" {
+		writeError(c, service.ErrUnauthorized)
 		return
 	}
 
 	res, err := h.svc.Refresh(c.Request.Context(), refreshToken) // Rotate refresh and create new access.
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid refresh token"})
+		writeError(c, service.ErrUnauthorized)
 		return
 	}
 
@@ -156,13 +156,13 @@ func (h *AuthHandler) setRefreshCookie(c *gin.Context, token string) {
 	exp := time.Now().Add(7 * 24 * time.Hour) // 7 days from now.
 
 	c.SetCookie(
-		"refresh_token",                    // Cookie name.
-		token,                              // Cookie value (raw refresh token).
-		int(time.Until(exp).Seconds()), 	// MaxAge in seconds.
-		"/",                                // Path.
-		"",                                 // Domain (empty = current domain).
-		isSecure,                           // Secure flag.
-		true,                               // HttpOnly flag.
+		"refresh_token",                // Cookie name.
+		token,                          // Cookie value (raw refresh token).
+		int(time.Until(exp).Seconds()), // MaxAge in seconds.
+		"/",                            // Path.
+		"",                             // Domain (empty = current domain).
+		isSecure,                       // Secure flag.
+		true,                           // HttpOnly flag.
 	)
 }
 

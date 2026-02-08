@@ -20,6 +20,8 @@ type Config struct {
 
 	JWTAccessSecret  string // Secret used to sign JWT access tokens.
 	JWTRefreshSecret string // Secret used to sign JWT refresh tokens.
+
+	WebOrigin	string	// Frontend origin
 }
 
 // Load reads environment variables and returns Config with defaults.
@@ -38,6 +40,8 @@ func Load() Config {
 
 		JWTAccessSecret:  getEnv("JWT_ACCESS_SECRET", "dev_access_secret_change_me"),   // Dev default (change later).
 		JWTRefreshSecret: getEnv("JWT_REFRESH_SECRET", "dev_refresh_secret_change_me"), // Dev default (change later).
+
+		WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"),
 	}
 }
 

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context" // Context for DB calls.
-	"errors"  // Error handling.
 	"time"    // Token expiry durations.
 
 	"ecommerce/internal/config" // Config for JWT secrets.
@@ -39,6 +38,13 @@ type AuthResult struct {
 // Register creates a user and returns tokens.
 // Principle: hash password, store user, then issue tokens.
 func (s *AuthService) Register(ctx context.Context, email string, password string) (*AuthResult, error) {
+
+	// Validate inpurt early (fail fast: checking first so we don't waste resources).
+	// If email or password is not valid -> return error.
+	if !util.IsValidEmail(email) || !util.IsValidPassword(password) {
+		return nil, ErrValidation
+	}
+
 	// Hash password using bcrypt.
 	pwHash, err := util.HashPassword(password) // Convert password to secure hash.
 	if err != nil {                            // If hashing fails, return.
@@ -47,7 +53,14 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 
 	// Create user in DB with default role "user".
 	userID, err := s.users.Create(ctx, email, &pwHash, "user") // Insert into users.
-	if err != nil {                                            // If email already exists (unique violation), error will propagate.
+
+	// If email already exists (unique violation), error will propagate.
+	if err != nil {
+
+		// Map DB unique violation to a clean service error
+		if repo.IsUniqueViolation(err) {
+			return nil, ErrEmailAlreadyExists
+		}
 		return nil, err
 	}
 
@@ -60,19 +73,26 @@ func (s *AuthService) Register(ctx context.Context, email string, password strin
 // Login verifies credentials and returns tokens.
 // Principle: find user by email, compare bcrypt hash, issue tokens.
 func (s *AuthService) Login(ctx context.Context, email string, password string) (*AuthResult, error) {
-	u, err := s.users.GetByEmail(ctx, email) // Load user by email.
-	if err != nil {                          // If user not found or DB error.
-		return nil, err
+
+	// Validate inpurt early (fail fast: checking first so we don't waste resources).
+	// If email or password is not valid -> return error.
+	if !util.IsValidEmail(email) || password == "" {
+		return nil, ErrValidation
+	}
+
+	u, err := s.users.GetByEmail(ctx, email)	// Load user by email.
+	if err != nil {                         	// If user not found or DB error.
+		return nil, ErrInvalidCredentials		// do not reveal whether email exists
 	}
 
 	// If password_hash is nil, user might be OAuth-only (no password set).
 	if u.PasswordHash == nil { // If no password exists...
-		return nil, errors.New("password login not available for this user") // In real app, return typed error.
+		return nil, ErrInvalidCredentials
 	}
 
 	// Verify password matches hash.
 	if err := util.CheckPassword(*u.PasswordHash, password); err != nil { // Compare bcrypt hash vs plain.
-		return nil, errors.New("invalid credentials") // Hide details (don't say if email exists).
+		return nil, ErrInvalidCredentials
 	}
 
 	// If ok, issue tokens.
@@ -188,6 +208,11 @@ func (s *AuthService) issueTokens(ctx context.Context, userID string, role strin
 // Refresh rotates refresh token properly and returns new tokens.
 // Principle: 1) validate old refresh token, 2) issue new token, 3) revoke old token and link to new token.
 func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (*AuthResult, error) {
+
+	if rawRefreshToken == "" {
+		return nil, ErrUnauthorized
+	}
+
 	oldHash := util.HashToken(rawRefreshToken)
 
 	oldID, userID, _, err := s.tokens.FindActiveByHash(ctx, oldHash)

@@ -30,6 +30,8 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	r.Use(middleware.RequestID()) // Adds/propagates X-Request-Id header and sets it into context.
 	r.Use(middleware.GinLogger()) // Logs method/path/status/latency and request id.
 	r.Use(gin.Recovery())         // Recovers from panics and prevents server crash.
+	r.Use(middleware.CORS(cfg.WebOrigin)) // Configures Cross-Origin Resource Sharing (CORS) for the frontend origin.
+
 
 	// -- Repos ---
 	productRepo := repo.NewProductRepo(pool) // Repo for catalog.
