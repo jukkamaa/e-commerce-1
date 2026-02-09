@@ -22,6 +22,10 @@ type Config struct {
 	JWTRefreshSecret string // Secret used to sign JWT refresh tokens.
 
 	WebOrigin	string	// Frontend origin
+
+	CookieSecure   bool   // Whether cookies should be sent over HTTPS only.
+	CookieSameSite string // SameSite policy for cookies (e.g. "lax", "strict", "none").
+
 }
 
 // Load reads environment variables and returns Config with defaults.
@@ -41,7 +45,10 @@ func Load() Config {
 		JWTAccessSecret:  getEnv("JWT_ACCESS_SECRET", "dev_access_secret_change_me"),   // Dev default (change later).
 		JWTRefreshSecret: getEnv("JWT_REFRESH_SECRET", "dev_refresh_secret_change_me"), // Dev default (change later).
 
-		WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"),
+		WebOrigin:      getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
+
+		CookieSecure:   getEnv("COOKIE_SECURE", "false") == "true",   // Set true for HTTPS-only cookies.
+		CookieSameSite: getEnv("COOKIE_SAMESITE", "lax"),             // SameSite policy for cookies.
 	}
 }
 

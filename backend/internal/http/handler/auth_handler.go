@@ -87,7 +87,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	h.setRefreshCookie(c, res.RefreshToken)
+	setRefreshCookie(c, h.cfg, res.RefreshToken, 7*24*time.Hour)
 
 	c.JSON(http.StatusOK, gin.H{
 		"access_token": res.AccessToken,
@@ -111,7 +111,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	h.setRefreshCookie(c, res.RefreshToken) // Replace cookie with new refresh token.
+	setRefreshCookie(c, h.cfg, res.RefreshToken, 7*24*time.Hour) // Replace cookie with new refresh token.
 
 	c.JSON(http.StatusOK, gin.H{
 		"access_token": res.AccessToken,
@@ -128,7 +128,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		_ = h.svc.Logout(c.Request.Context(), refreshToken) // Revoke token (ignore error for idempotency).
 	}
 
-	h.clearRefreshCookie(c) // Clear cookie in browser.
+	clearRefreshCookie(c, h.cfg) // Clear cookie in browser.
 	c.JSON(http.StatusOK, gin.H{"status": "logged out"})
 }
 
