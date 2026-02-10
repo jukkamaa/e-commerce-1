@@ -6,6 +6,8 @@ import (
 	"ecommerce/internal/http/middleware" 	// Our middleware.
 	"ecommerce/internal/repo" 				// Data access.
 	"ecommerce/internal/service" 			// Business logic.
+	"ecommerce/internal/oauth"
+	"log"
 
 	"github.com/gin-gonic/gin" 				// Gin framework.
 	"github.com/jackc/pgx/v5/pgxpool" 		// DB pool type.
@@ -20,6 +22,12 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	if cfg.AppEnv == "prod" {        // If environment is production...
 		gin.SetMode(gin.ReleaseMode) // ...set Gin to release mode.
 	}
+
+	oauthClient := oauth.NewGoogleOAuthClient(
+		cfg.GoogleClientID,
+		cfg.GoogleClientSecret,
+		cfg.GoogleRedirectURL,
+	)
 
 	r := gin.New() // Create a new Gin router without default middleware.
 
@@ -38,14 +46,21 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	userRepo := repo.NewUserRepo(pool)       // Repo for users table.
 	tokenRepo := repo.NewTokenRepo(pool)     // Repo for refresh_tokens table.
 
+	oauthRepo := repo.NewOAuthAccountRepo(pool)
+
 	// -- Services ---
 	productService := service.NewProductService(productRepo)			// Catalog service.
 	authService := service.NewAuthService(cfg, userRepo, tokenRepo)		// Auth service (JWT + bcrypt + refresh rotation)
+
+	tokenSvc := service.NewTokenService(authService)
+	oauthSvc := service.NewOAuthService(userRepo, oauthRepo, tokenSvc)
 
 
 	// --- Handlers ---
 	productHandler := handler.NewProductHandler(productService)		// Catalog endpoints.
 	authHandler := handler.NewAuthHandler(cfg, authService)			// Auth endpoints.
+
+	googleHandler := handler.NewGoogleAuthHandler(cfg, oauthClient, oauthSvc)
 
 	// --- Public routes ---
 
@@ -60,6 +75,9 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	r.GET("/products/:id", productHandler.GetByID)		// Public product detail.
 
 	// Auth
+	r.GET("/auth/google/start", googleHandler.Start)
+	r.GET("/auth/google/callback", googleHandler.Callback)
+
 	r.POST("/auth/register", authHandler.Register)		// Register new user.
 	r.POST("/auth/login", authHandler.Login)			// Login user.
 	r.POST("/auth/refresh", authHandler.Refresh)		// Get new access token using refresh cookie
@@ -69,6 +87,13 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	protected := r.Group("/")							// Create new group for protected endpoints.
 	protected.Use(middleware.JWTAuth(cfg))				// Apply JWT middleware to all endpoints in this group
 	protected.GET("/me", authHandler.Me)				// Example protected endpoint.
+
+	log.Printf(
+	"Google OAuth config: client_id=%q redirect=%q",
+	cfg.GoogleClientID,
+	cfg.GoogleRedirectURL,
+)
+
 
 	return r // Return configured router.
 }

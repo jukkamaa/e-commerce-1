@@ -2,6 +2,7 @@ package config
 
 import (
 	"os" // Used to read environment variables.
+	"log"
 )
 
 // Config groups all runtime configuration needed by the application.
@@ -21,10 +22,14 @@ type Config struct {
 	JWTAccessSecret  string // Secret used to sign JWT access tokens.
 	JWTRefreshSecret string // Secret used to sign JWT refresh tokens.
 
-	WebOrigin	string	// Frontend origin
+	WebOrigin string	// Frontend origin
 
 	CookieSecure   bool   // Whether cookies should be sent over HTTPS only.
 	CookieSameSite string // SameSite policy for cookies (e.g. "lax", "strict", "none").
+
+	GoogleClientID     string // Client ID for Google OAuth.
+	GoogleClientSecret string // Client secret for Google OAuth.
+	GoogleRedirectURL  string // Redirect URL for Google OAuth callback.
 
 }
 
@@ -35,20 +40,25 @@ func Load() Config {
 		AppEnv:  getEnv("APP_ENV", "dev"),   // Read APP_ENV or default "dev".
 		APIPort: getEnv("API_PORT", "8080"), // Read API_PORT or default "8080".
 
-		DBHost:     getEnv("DB_HOST", "postgres"),        // Use "postgres" (docker service name) by default.
-		DBName:     getEnv("POSTGRES_DB", "app"),          // Read DB name from env used by Postgres container.
-		DBUser:     getEnv("POSTGRES_USER", "app"),        // Read DB user.
-		DBPassword: getEnv("POSTGRES_PASSWORD", "app"),    // Read DB password.
-		DBPort:     getEnv("POSTGRES_PORT", "5432"),       // Read DB port.
-		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),       // In dev, disable SSL for simplicity.
+		DBHost:     getEnv("DB_HOST", "postgres"),      // Use "postgres" (docker service name) by default.
+		DBName:     getEnv("POSTGRES_DB", "app"),       // Read DB name from env used by Postgres container.
+		DBUser:     getEnv("POSTGRES_USER", "app"),     // Read DB user.
+		DBPassword: getEnv("POSTGRES_PASSWORD", "app"), // Read DB password.
+		DBPort:     getEnv("POSTGRES_PORT", "5432"),    // Read DB port.
+		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),    // In dev, disable SSL for simplicity.
 
 		JWTAccessSecret:  getEnv("JWT_ACCESS_SECRET", "dev_access_secret_change_me"),   // Dev default (change later).
 		JWTRefreshSecret: getEnv("JWT_REFRESH_SECRET", "dev_refresh_secret_change_me"), // Dev default (change later).
 
-		WebOrigin:      getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
+		WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
 
-		CookieSecure:   getEnv("COOKIE_SECURE", "false") == "true",   // Set true for HTTPS-only cookies.
-		CookieSameSite: getEnv("COOKIE_SAMESITE", "lax"),             // SameSite policy for cookies.
+		CookieSecure:   getEnv("COOKIE_SECURE", "false") == "true", // Set true for HTTPS-only cookies.
+		CookieSameSite: getEnv("COOKIE_SAMESITE", "lax"),           // SameSite policy for cookies.
+
+
+		GoogleClientID:     mustEnv("GOOGLE_OAUTH_CLIENT_ID"),     // Required Google OAuth Client ID.
+		GoogleClientSecret: mustEnv("GOOGLE_OAUTH_CLIENT_SECRET"), // Required Google OAuth Client Secret.
+		GoogleRedirectURL:  mustEnv("GOOGLE_OAUTH_REDIRECT_URL"),  // Required Google OAuth Redirect URL.
 	}
 }
 
@@ -60,4 +70,13 @@ func getEnv(key, fallback string) string {
 		return fallback // Return the default.
 	}
 	return v // Return actual env var value.
+}
+
+// mustEnv ensures that env is presents, if not backend won't start and the error is printed right away.
+func mustEnv(key string) string {
+	value := os.Getenv(key) // Read environment variable by key.
+	if value == "" {        // If not set (empty), the application cannot proceed.
+		log.Fatalf("missing required env var: %s", key) // Terminate program with error message.
+	}
+	return value // Return required env var value.
 }
