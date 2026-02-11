@@ -50,7 +50,8 @@ func Load() Config {
 		JWTAccessSecret:  getEnv("JWT_ACCESS_SECRET", "dev_access_secret_change_me"),   // Dev default (change later).
 		JWTRefreshSecret: getEnv("JWT_REFRESH_SECRET", "dev_refresh_secret_change_me"), // Dev default (change later).
 
-		WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
+		//WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
+		WebOrigin: mustEnv("WEB_ORIGIN"),
 
 		CookieSecure:   getEnv("COOKIE_SECURE", "false") == "true", // Set true for HTTPS-only cookies.
 		CookieSameSite: getEnv("COOKIE_SAMESITE", "lax"),           // SameSite policy for cookies.

@@ -15,3 +15,12 @@ Old command:
 ```
 docker compose -f infra/compose.yaml --env-file infra/env/.env down
 ```
+
+
+
+# logs
+
+```
+cd infra
+docker compose logs api | grep "Redirecting to" | tail -n 1
+```

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"log"
 	"net/http"
 	"time"
 
@@ -65,6 +66,7 @@ func (h *GoogleAuthHandler) Callback(c *gin.Context) {
 
 	storedState, err := c.Cookie("oauth_state")
 	if err != nil || state != storedState {
+		log.Printf("Callback error: state mismatch or missing cookie. storedState=%q, state=%q, err=%v", storedState, state, err)
 		writeError(c, service.ErrUnauthorized)
 		return
 	}
@@ -72,12 +74,14 @@ func (h *GoogleAuthHandler) Callback(c *gin.Context) {
 	// exchange code -> google token
 	token, err := h.oauth.ExchangeCode(c.Request.Context(), code)
 	if err != nil {
+		log.Printf("Callback error: ExchangeCode failed: %v", err)
 		writeError(c, err)
 		return
 	}
 
 	info, err := h.oauth.FetchUserInfo(c.Request.Context(), token)
 	if err != nil {
+		log.Printf("Callback error: FetchUserInfo failed: %v", err)
 		writeError(c, err)
 		return
 	}
@@ -90,6 +94,7 @@ func (h *GoogleAuthHandler) Callback(c *gin.Context) {
 		info.Name,
 	)
 	if err != nil {
+		log.Printf("Callback error: LoginWithGoogle failed: %v", err)
 		writeError(c, err)
 		return
 	}
@@ -101,4 +106,6 @@ func (h *GoogleAuthHandler) Callback(c *gin.Context) {
 		http.StatusFound,
 		h.cfg.WebOrigin+"/auth/callback?access_token="+res.AccessToken,
 	)
+	log.Printf("Redirecting to: %s", h.cfg.WebOrigin+"/auth/callback?access_token="+res.AccessToken)
+
 }

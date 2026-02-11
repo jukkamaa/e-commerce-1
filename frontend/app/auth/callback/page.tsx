@@ -88,9 +88,10 @@ export default function AuthCallbackPage() {
             setCurrentUser(user);
 
             /**
-             * Redirect user to homepage
+             * Redirect user to dashboard
              */
-            router.replace("/");
+            //router.replace("/dashboard");
+            router.replace("/")
         }
 
         handleCallback();
