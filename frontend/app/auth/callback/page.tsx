@@ -1,108 +1,47 @@
-"use client"
-
-/**
- * This page is rendered when backend redirects user here:
- * /auth/callback?access_token=XYZ
- */
+"use client";
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-
-import { apiFetch } from "@/lib/api";
-import {
-    setAccessToken,
-    setCurrentUser,
-    clearAuth,
-} from "@/lib/auth";
+import { useAuth } from "@/context/AuthContext";
 
 export default function AuthCallbackPage() {
-    /**
-     * Router is used to redirect user after login.
-     */
-    const router = useRouter();
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-    /**
-     * searchParams lets us read query parameters from URL.
-     * Example: ?access_token=abc
-     */
-    const searchParams = useSearchParams();
+  const { loginWithToken } = useAuth();
 
-    /**
-     * UI state: loading / error
-     */
-    const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-    const processedRef = useRef(false);
+  const processedToken = useRef<string | null>(null);
 
-    useEffect(() => {
-        if (processedRef.current) return;
-        processedRef.current = true;
+  useEffect(() => {
+    async function handleCallback() {
+      const token = searchParams.get("access_token");
 
-        /**
-         * This function run ONCE when page loads.
-         * Perfect place to handle OAuth callback.
-         */
-        async function handleCallback() {
-            /**
-             * Read access_token from URL.
-             */
-            const token = searchParams.get("access_token");
+      if (!token) {
+        setError("Missing access token");
+        return;
+      }
 
-            /**
-             * If token is missing, something went wrong.
-             */
-            if(!token) {
-                setError("Missing access token");
-                return;
-            }
+      // Prevent double execution
+      if (processedToken.current === token) return;
+      processedToken.current = token;
 
-            /**
-             * Store token in memory
-             */
-            setAccessToken(token);
-
-            /**
-             * Call backend to fetch current user.
-             * This verifies token and gets user data.
-             */
-            const res = await apiFetch("/me", {}, token);
-
-            if(!res.ok) {
-                /**
-                 * If token is invalid or expired,
-                 * clear auth and show error.
-                 */
-                clearAuth();
-                setError("Failed to fetch user");
-                return;
-            }
-
-            /**
-             * Parse JSON response
-             */
-            const user = await res.json();
-
-            /**
-             * Save user info in memory
-             */
-            setCurrentUser(user);
-
-            /**
-             * Redirect user to dashboard
-             */
-            //router.replace("/dashboard");
-            router.replace("/")
-        }
-
-        handleCallback();
-    }, [searchParams, router]);
-
-    /**
-     * Simple UI while login is being processed.
-     */
-    if (error) {
-        return <div>Login failed: {error}</div>;
+      try {
+        await loginWithToken(token);
+        router.replace("/");
+      } catch (err) {
+        setError("Login failed");
+        processedToken.current = null; // Allow retry if failed
+      }
     }
 
-    return <div>Signing you in ...</div>;
+    handleCallback();
+  }, [searchParams, router, loginWithToken]);
+
+  if (error) {
+    return <div>{error}</div>;
+  }
+
+  return <div>Signing you in…</div>;
 }
