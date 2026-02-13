@@ -80,9 +80,9 @@ func (s *AuthService) Login(ctx context.Context, email string, password string) 
 		return nil, ErrValidation
 	}
 
-	u, err := s.users.GetByEmail(ctx, email)	// Load user by email.
-	if err != nil {                         	// If user not found or DB error.
-		return nil, ErrInvalidCredentials		// do not reveal whether email exists
+	u, err := s.users.GetByEmail(ctx, email) // Load user by email.
+	if err != nil {                          // If user not found or DB error.
+		return nil, ErrInvalidCredentials // do not reveal whether email exists
 	}
 
 	// If password_hash is nil, user might be OAuth-only (no password set).
@@ -213,24 +213,43 @@ func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (*Aut
 		return nil, ErrUnauthorized
 	}
 
+	// 1. Find token by hash (including revoked ones)
 	oldHash := util.HashToken(rawRefreshToken)
+	tokenRecord, err := s.tokens.FindByHash(ctx, oldHash)
+	if err != nil {
+		return nil, ErrUnauthorized // Token not found at all
+	}
 
-	oldID, userID, _, err := s.tokens.FindActiveByHash(ctx, oldHash)
+	// 2. REUSE DETECTION: If token is already revoked, it's a security incident.
+	if tokenRecord.RevokedAt != nil {
+		// Log this event (in a real app, use structured logging)
+		// fmt.Printf("SECURITY ALERT: Reuse of revoked token %s for user %s. Revoking all sessions.\n", tokenRecord.ID, tokenRecord.UserID)
+
+		// Revoke ALL sessions for this user.
+		_ = s.tokens.RevokeAllForUser(ctx, tokenRecord.UserID)
+
+		return nil, ErrUnauthorized // Return generic error to client
+	}
+
+	// 3. Check expiration
+	if time.Now().After(tokenRecord.ExpiresAt) {
+		return nil, ErrUnauthorized
+	}
+
+	// 4. Get User details for new token issuance
+	u, err := s.users.GetByID(ctx, tokenRecord.UserID)
 	if err != nil {
 		return nil, err
 	}
 
-	u, err := s.users.GetByID(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-
+	// 5. Issue new tokens
 	res, newID, err := s.issueTokensWithRefreshID(ctx, u.ID, u.Role)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.tokens.RevokeAndRotate(ctx, oldID, newID); err != nil {
+	// 6. Rotate: Revoke old token and link to new one
+	if err := s.tokens.RevokeAndRotate(ctx, tokenRecord.ID, newID); err != nil {
 		return nil, err
 	}
 

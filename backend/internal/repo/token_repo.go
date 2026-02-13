@@ -62,6 +62,43 @@ func (r *TokenRepo) FindActiveByHash(ctx context.Context, tokenHash string) (str
 	return id, userID, expiresAt, nil
 }
 
+// TokenRecord represents a raw token row.
+type TokenRecord struct {
+	ID        string
+	UserID    string
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+}
+
+// FindByHash finds a refresh token record by hash, even if revoked.
+func (r *TokenRepo) FindByHash(ctx context.Context, tokenHash string) (*TokenRecord, error) {
+	var t TokenRecord
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, user_id, expires_at, revoked_at
+		FROM refresh_tokens
+		WHERE token_hash = $1
+	`, tokenHash).Scan(&t.ID, &t.UserID, &t.ExpiresAt, &t.RevokedAt)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+
+	return &t, nil
+}
+
+// RevokeAllForUser revokes all refresh tokens for a user (Security Alert).
+func (r *TokenRepo) RevokeAllForUser(ctx context.Context, userID string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE refresh_tokens
+		SET revoked_at = now()
+		WHERE user_id = $1 AND revoked_at IS NULL
+	`, userID)
+	return err
+}
+
 // Revoke marks a refresh token row as revoked (logout).
 func (r *TokenRepo) Revoke(ctx context.Context, id string) error {
 	_, err := r.pool.Exec(ctx, `
