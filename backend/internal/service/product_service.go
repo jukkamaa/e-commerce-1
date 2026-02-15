@@ -1,15 +1,15 @@
 package service
 
 import (
-	"context"	// pass context to repo methods
+	"context"                   // pass context to repo methods
 	"ecommerce/internal/domain" // Domain types
 )
 
 // ProductRepository defines what the service needs from the repo.
 // Principle: depend on interfaces, not concrete implementations.
 type ProductRepository interface {
-	List(ctx context.Context, limit int) ([]domain.Product, error)		// List products.
-	GetByID(ctx context.Context, id string) (*domain.Product, error)	// Get one product.
+	List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) // List products.
+	GetByID(ctx context.Context, id string) (*domain.Product, error)                 // Get one product.
 }
 
 // ProductService implements product-related use-cases.
@@ -24,10 +24,11 @@ func NewProductService(repo ProductRepository) *ProductService {
 	return &ProductService{repo: repo} // Store repo in service.
 }
 
-// List lists products with a limit.
+// List lists products with a filter.
 // Principle: this is where you add business rules (e.g hide out-of-stock).
-func (s *ProductService) List(ctx context.Context, limit int) ([]domain.Product, error) {
-	return s.repo.List(ctx, limit) // Forward call to repo for now.
+func (s *ProductService) List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) {
+	// Example business rule: ensure default limit if not set? (Implementation specific)
+	return s.repo.List(ctx, filter) // Forward call to repo.
 }
 
 // GetByID returns a product by ID.

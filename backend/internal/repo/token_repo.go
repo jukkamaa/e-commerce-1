@@ -5,7 +5,9 @@ import (
 	"errors"  // Sentinel error checks.
 	"time"    // Expiration timestamps.
 
-	"github.com/jackc/pgx/v5"       // ErrNoRows
+	"ecommerce/internal/domain" // Domain types
+
+	"github.com/jackc/pgx/v5"         // ErrNoRows
 	"github.com/jackc/pgx/v5/pgxpool" // Pool
 )
 
@@ -40,8 +42,8 @@ func (r *TokenRepo) Create(ctx context.Context, userID string, tokenHash string,
 
 // FindActiveByHash finds a refresh token record by hash that is not revoked and not expired.
 func (r *TokenRepo) FindActiveByHash(ctx context.Context, tokenHash string) (string, string, time.Time, error) {
-	var id string         // refresh_tokens.id
-	var userID string     // refresh_tokens.user_id
+	var id string           // refresh_tokens.id
+	var userID string       // refresh_tokens.user_id
 	var expiresAt time.Time // refresh_tokens.expires_at
 
 	err := r.pool.QueryRow(ctx, `
@@ -54,7 +56,7 @@ func (r *TokenRepo) FindActiveByHash(ctx context.Context, tokenHash string) (str
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", "", time.Time{}, ErrNotFound
+			return "", "", time.Time{}, domain.ErrNotFound
 		}
 		return "", "", time.Time{}, err
 	}
@@ -81,7 +83,7 @@ func (r *TokenRepo) FindByHash(ctx context.Context, tokenHash string) (*TokenRec
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, domain.ErrNotFound
 		}
 		return nil, err
 	}

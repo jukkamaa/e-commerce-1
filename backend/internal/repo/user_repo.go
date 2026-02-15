@@ -5,7 +5,8 @@ import (
 	"errors"
 
 	"ecommerce/internal/domain" // Domain types.
-	"github.com/jackc/pgx/v5"   // For pgx errors like ErrNoRows.
+
+	"github.com/jackc/pgx/v5"         // For pgx errors like ErrNoRows.
 	"github.com/jackc/pgx/v5/pgxpool" // DB pool.
 )
 
@@ -24,19 +25,19 @@ func NewUserRepo(pool *pgxpool.Pool) *UserRepo {
 // Principle: return the generated UUID from DB
 func (r *UserRepo) Create(ctx context.Context, email string, passwordHash *string, role string) (string, error) {
 
-		var id string // Variable to store returned ID.
+	var id string // Variable to store returned ID.
 
-		// Insert user row and return ID.
-		err := r.pool.QueryRow(ctx, `
+	// Insert user row and return ID.
+	err := r.pool.QueryRow(ctx, `
 			INSERT INTO users (email, password_hash, role)
 			VALUES ($1, $2, $3)
 			RETURNING id
 		`, email, passwordHash, role).Scan(&id) // Scan returned id into variable.
 
-		if err != nil { // If insert fails (e.g unique violation), return error.
-			return "", err	
-		}
-		return id, nil // Return created user id.
+	if err != nil { // If insert fails (e.g unique violation), return error.
+		return "", err
+	}
+	return id, nil // Return created user id.
 }
 
 // GetByEmail fetches user by email (needed for login).
@@ -60,7 +61,7 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 
 	if err != nil { // Handle not found vs other errors.
 		if errors.Is(err, pgx.ErrNoRows) { // If no row found...
-			return nil, ErrNotFound        // ...map to our sentinel ErrNotFound.
+			return nil, domain.ErrNotFound // ...map to our sentinel ErrNotFound.
 		}
 		return nil, err // Otherwise return raw error.
 	}
@@ -88,7 +89,7 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error)
 
 	if err != nil { // Handle not found vs other errors.
 		if errors.Is(err, pgx.ErrNoRows) { // If no row found...
-			return nil, ErrNotFound        // ...map to our sentinel ErrNotFound.
+			return nil, domain.ErrNotFound // ...map to our sentinel ErrNotFound.
 		}
 		return nil, err // Otherwise return raw error.
 	}

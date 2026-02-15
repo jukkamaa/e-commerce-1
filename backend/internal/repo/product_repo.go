@@ -4,9 +4,11 @@ package repo
 import (
 	"context" // For query context.
 	"errors"  // For sentinel errors.
+	"fmt"
 
 	"ecommerce/internal/domain" // Domain model types
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool" // DB pool
 )
 
@@ -22,67 +24,101 @@ func NewProductRepo(pool *pgxpool.Pool) *ProductRepo {
 	return &ProductRepo{pool: pool} // Store pool inside repo.
 }
 
-// List returns latest product up to a limit.
-// Principle: keep SQL in repo and return domain structs.
-func (r *ProductRepo) List(ctx context.Context, limit int) ([]domain.Product, error) {
+// List returns products based on provided filters (search, price, category).
+// Principle: Dynamic SQL building allows flexible searching while preventing SQL injection.
+func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) {
 
-	if limit <= 0 || limit > 200 { // Validate limit: prevent abuse and silly values.
-		limit = 50 // default limit if invalid
-	}
-
-	// Execute SQL query: get coumns matching domain.Product fields.
-	rows, err := r.pool.Query(ctx, `
+	// Base query: price::text ensures numeric precision is kept as string in Go.
+	query := `
 		SELECT id, name, description, price::text, stock_qty, category_id, brand, attributes, created_at, updated_at
 		FROM products
-		ORDER BY created_at DESC
-		LIMIT $1
-	`, limit)
+		WHERE 1=1`
 
-	if err != nil { // If query fails, return error
-		return nil, err
+	var args []interface{}
+	argID := 1
+
+	// Dynamic Filtering logic:
+	// Only append conditions if the user provided a value.
+
+	// Filter by category
+	if filter.CategoryID != "" {
+		query += fmt.Sprintf(" AND category_id = $%d", argID)
+		args = append(args, filter.CategoryID)
+		argID++
 	}
 
-	defer rows.Close() // Always close rows to free resources!
+	// Filter by minimum price
+	if filter.MinPrice > 0 {
+		query += fmt.Sprintf(" AND price >= $%d", argID)
+		args = append(args, filter.MinPrice)
+		argID++
+	}
 
-	out := make([]domain.Product, 0, limit) // Pre-allocate slice capacity.
-	for rows.Next() {                       // Loop through each row returned.
+	// Filter by Maximum price
+	if filter.MaxPrice > 0 {
+		query += fmt.Sprintf(" AND price <= $%d", argID)
+		args = append(args, filter.MaxPrice)
+		argID++
+	}
 
-		var p domain.Product // Create a product variable to scan into.
+	// Partial match search (name or description)
+	if filter.Query != "" {
+		// Use ILIKE for case-insensive search.
+		query += fmt.Sprintf(" AND (name ILIKE $%d OR description ILIKE $%d)", argID, argID)
+		args = append(args, "%"+filter.Query+"%")
+		argID++
+	}
 
-		// Scan DB columns into struct fields.
+	// Always sort by newest items.
+	query += " ORDER BY created_at DESC"
+
+	// Execute the dynamic query
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("repo query failed: %w", err)
+	}
+	defer rows.Close()
+
+	var out []domain.Product
+
+	for rows.Next() {
+		var p domain.Product
+
+		// pgx handles scanning directly into map[string]any for JSONB columns!
 		if err := rows.Scan(
 			&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty, &p.CategoryID, &p.Brand, &p.Attributes, &p.CreatedAt, &p.UpdatedAt,
-		); err != nil { // If scan fails, return error
-			return nil, err
+		); err != nil {
+			return nil, fmt.Errorf("repo scan failed: %w", err)
 		}
-
-		out = append(out, p) // Add product to output slice.
+		out = append(out, p)
 	}
 
-	return out, rows.Err() // Return results and any iteration error.
+	return out, rows.Err()
+
 }
 
 // GetByID returns a single product by its ID.
-// Principle: repo returns domain model or error.
+// Principle: Mapping DB-specific errors to domain errors decouples layers.
 func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, error) {
-
-	// QueryRow returns a single row (or error on Scan)
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, name, description, price::text, stock_qtym category_id, brand, attributes, created_at, updated_at
-		FROM products
-		WHERE id = $1
-	`, id)
+        SELECT id, name, description, price::text, stock_qty, category_id, brand, attributes, created_at, updated_at
+        FROM products
+        WHERE id = $1
+    `, id)
 
-	var p domain.Product // Create product struct for scanning.
-	if err := row.Scan(
+	var p domain.Product
+	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty,
 		&p.CategoryID, &p.Brand, &p.Attributes, &p.CreatedAt, &p.UpdatedAt,
-	); err != nil { // If not found or scan error occurs, return it.
-		return nil, err
+	)
+
+	if err != nil {
+		// Here we map the database error to our custom sentinel error
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound // Using the reusable error value
+		}
+		return nil, fmt.Errorf("repo scan failed: %w", err)
 	}
 
-	return &p, nil // Return pointer to product.
+	return &p, nil
 }
-
-// ErrNotFound is a common sentinel error.
-var ErrNotFound = errors.New("not found") // Declares a reusable error value.
