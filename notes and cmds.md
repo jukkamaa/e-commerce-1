@@ -24,3 +24,14 @@ docker compose -f infra/compose.yaml --env-file infra/env/.env down
 cd infra
 docker compose logs api | grep "Redirecting to" | tail -n 1
 ```
+
+
+# Adding data to database:
+
+```cat backend/tests/product_test.sql | docker exec -i ecommerce-postgres psql -U app -d app
+```
+
+
+# Addtional install to the system:
+
+jq for unit testing purposes

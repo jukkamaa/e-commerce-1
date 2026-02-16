@@ -1,99 +1,108 @@
 package http
 
 import (
-	"ecommerce/internal/config" 			// Needed for environment mode.
-	"ecommerce/internal/http/handler" 		// Our handlers (controllers).
-	"ecommerce/internal/http/middleware" 	// Our middleware.
-	"ecommerce/internal/repo" 				// Data access.
-	"ecommerce/internal/service" 			// Business logic.
+	"ecommerce/internal/config"
+	"ecommerce/internal/http/handler"
+	"ecommerce/internal/http/middleware"
 	"ecommerce/internal/oauth"
+	"ecommerce/internal/repo"
+	"ecommerce/internal/service"
 	"log"
 
-	"github.com/gin-gonic/gin" 				// Gin framework.
-	"github.com/jackc/pgx/v5/pgxpool" 		// DB pool type.
-	"github.com/prometheus/client_golang/prometheus/promhttp" // Prometheus metrics handler.
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// NewRouter wires middleware + routes + dependencies into a Gin engine.
-// Principle: build the dependency graph once at startup, not per request.
+// NewRouter wires middleware, routes, and dependencies into a Gin engine.
+// Principle: Build the dependency graph once at startup to ensure a clean architecture.
 func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
-	
-	// Switch Gin to release mode in production for performance and reduced logging.
-	if cfg.AppEnv == "prod" {        // If environment is production...
-		gin.SetMode(gin.ReleaseMode) // ...set Gin to release mode.
+
+	// Switch Gin to release mode in production for performance.
+	if cfg.AppEnv == "prod" {
+		gin.SetMode(gin.ReleaseMode)
 	}
 
+	// 1. External Clients Initialization
 	oauthClient := oauth.NewGoogleOAuthClient(
 		cfg.GoogleClientID,
 		cfg.GoogleClientSecret,
 		cfg.GoogleRedirectURL,
 	)
 
-	r := gin.New() // Create a new Gin router without default middleware.
+	// 2. Initialize Gin Engine
+	r := gin.New()
 
-	// Middleware order matters:
-	// 1) RequestID -> ensures every request has an ID
-	// 2) Logger -> logs with request ID
-	// 3) Recovery -> catches panics and returns 500 without crashing process
-	r.Use(middleware.RequestID()) // Adds/propagates X-Request-Id header and sets it into context.
-	r.Use(middleware.GinLogger()) // Logs method/path/status/latency and request id.
-	r.Use(gin.Recovery())         // Recovers from panics and prevents server crash.
-	r.Use(middleware.CORS(cfg.WebOrigin)) // Configures Cross-Origin Resource Sharing (CORS) for the frontend origin.
+	// 3. Global Middleware Stack
+	// Order: RequestID -> Logging -> Recovery -> CORS
+	r.Use(middleware.RequestID())         // Tracks request lifecycle.
+	r.Use(middleware.GinLogger())         // Structured logging with RequestID.
+	r.Use(gin.Recovery())                 // Prevents crashes from panics.
+	r.Use(middleware.CORS(cfg.WebOrigin)) // Allows frontend communication.
 
+	// 4. Layer Initialization (Dependency Injection)
+	// --- Repositories (Data Access Layer) ---
+	productRepo := repo.NewProductRepo(pool)
+	userRepo    := repo.NewUserRepo(pool)
+	tokenRepo   := repo.NewTokenRepo(pool)
+	oauthRepo   := repo.NewOAuthAccountRepo(pool)
+	categoryRepo := repo.NewCategoryRepo(pool)
 
-	// -- Repos ---
-	productRepo := repo.NewProductRepo(pool) // Repo for catalog.
-	userRepo := repo.NewUserRepo(pool)       // Repo for users table.
-	tokenRepo := repo.NewTokenRepo(pool)     // Repo for refresh_tokens table.
+	// --- Services (Business Logic Layer) ---
+	productService := service.NewProductService(productRepo)
+	authService    := service.NewAuthService(cfg, userRepo, tokenRepo)
+	tokenSvc       := service.NewTokenService(authService)
+	oauthSvc       := service.NewOAuthService(userRepo, oauthRepo, tokenSvc)
+	categoryService := service.NewCategoryService(categoryRepo)
 
-	oauthRepo := repo.NewOAuthAccountRepo(pool)
+	// --- Handlers (Presentation Layer) ---
+	productHandler := handler.NewProductHandler(productService)
+	authHandler    := handler.NewAuthHandler(cfg, authService)
+	googleHandler  := handler.NewGoogleAuthHandler(cfg, oauthClient, oauthSvc)
+	categoryHandler := handler.NewCategoryHandler(categoryService)
 
-	// -- Services ---
-	productService := service.NewProductService(productRepo)			// Catalog service.
-	authService := service.NewAuthService(cfg, userRepo, tokenRepo)		// Auth service (JWT + bcrypt + refresh rotation)
+	// 5. Route Definitions
 
-	tokenSvc := service.NewTokenService(authService)
-	oauthSvc := service.NewOAuthService(userRepo, oauthRepo, tokenSvc)
+	// Infrastructure Endpoints
+	r.GET("/healthz", handler.Healthz(pool))         // Health check for Docker/K8s.
+	r.GET("/metrics", gin.WrapH(promhttp.Handler())) // Prometheus metrics scrape point.
 
+	// API Version 1 Group
+	v1 := r.Group("/api/v1")
+	{
+		// --- Public Catalog Routes ---
+		products := v1.Group("/products")
+		{
+			products.GET("", productHandler.List)        // List with filtering.
+			products.GET("/:id", productHandler.GetByID) // Product details.
+		}
+		// v1.GET("/categories", productHandler.ListCategories) // Planned for navigation.
+		v1.GET("/categories", categoryHandler.List) // Public category list.
 
-	// --- Handlers ---
-	productHandler := handler.NewProductHandler(productService)		// Catalog endpoints.
-	authHandler := handler.NewAuthHandler(cfg, authService)			// Auth endpoints.
+		// --- Auth Routes ---
+		auth := v1.Group("/auth")
+		{
+			// Google OAuth flow
+			auth.GET("/google/start", googleHandler.Start)
+			auth.GET("/google/callback", googleHandler.Callback)
 
-	googleHandler := handler.NewGoogleAuthHandler(cfg, oauthClient, oauthSvc)
+			// Traditional Email/Password Auth
+			auth.POST("/register", authHandler.Register)
+			auth.POST("/login", authHandler.Login)
+			auth.POST("/refresh", authHandler.Refresh) // Silent refresh
+			auth.POST("/logout", authHandler.Logout)
+		}
 
-	// --- Public routes ---
+		// --- Protected Routes Group ---
+		protected := v1.Group("/")
+		protected.Use(middleware.JWTAuth(cfg)) // Guards all routes in this group.
+		{
+			protected.GET("/me", authHandler.Me) // Fetch current user profile.
+		}
+	}
 
-	// Health endpoint: verifies server + DB are alive.
-	r.GET("/healthz", handler.Healthz(pool)) // Returns {status:"ok"} or unhealthy if DB down.
+	// Audit Logging for setup verification
+	log.Printf("Router: API v1 initialized. Google OAuth redirect: %s", cfg.GoogleRedirectURL)
 
-	// Metrics endpoint: Prometheus scrapes this.
-	r.GET("/metrics", gin.WrapH(promhttp.Handler())) // Wraps standard net/http handler into Gin.
-
-	// Catalog
-	r.GET("/products", productHandler.List)				// Public list products.
-	r.GET("/products/:id", productHandler.GetByID)		// Public product detail.
-
-	// Auth
-	r.GET("/auth/google/start", googleHandler.Start)
-	r.GET("/auth/google/callback", googleHandler.Callback)
-
-	r.POST("/auth/register", authHandler.Register)		// Register new user.
-	r.POST("/auth/login", authHandler.Login)			// Login user.
-	r.POST("/auth/refresh", authHandler.Refresh)		// Get new access token using refresh cookie
-	r.POST("/auth/logout", authHandler.Logout)			// Logout (revoke refresh token)
-
-	// --- Protected routes group ---
-	protected := r.Group("/")							// Create new group for protected endpoints.
-	protected.Use(middleware.JWTAuth(cfg))				// Apply JWT middleware to all endpoints in this group
-	protected.GET("/me", authHandler.Me)				// Example protected endpoint.
-
-	log.Printf(
-	"Google OAuth config: client_id=%q redirect=%q",
-	cfg.GoogleClientID,
-	cfg.GoogleRedirectURL,
-)
-
-
-	return r // Return configured router.
+	return r
 }
