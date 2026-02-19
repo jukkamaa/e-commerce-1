@@ -41,6 +41,9 @@ func (h *ProductHandler) List(c *gin.Context) {
 		}
 	}
 
+	// Capture sort parameter
+	filter.Sort = c.Query("sort")
+
 	items, err := h.svc.List(c.Request.Context(), filter)
 	if err != nil {
 		// Technical errors get 500

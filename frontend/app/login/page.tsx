@@ -18,7 +18,7 @@ export default function LoginPage() {
     try {
       // Kutsutaan Go-backendin login-reittiä
       await api.post('/auth/login', { email, password });
-      
+
       // Onnistuneen kirjautumisen jälkeen ohjataan etusivulle tai profiiliin
       router.push('/');
       router.refresh(); // Päivitetään palvelinkomponentit (kuten Navbar)
@@ -36,7 +36,7 @@ export default function LoginPage() {
       <div className="mt-10 sm:mx-auto sm:w-full sm:max-w-sm">
         <form className="space-y-6" onSubmit={handleSubmit}>
           {error && <div className="text-red-500 text-sm bg-red-50 p-2 rounded">{error}</div>}
-          
+
           <input
             type="email"
             placeholder="Email address"
@@ -54,6 +54,12 @@ export default function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
             className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
           />
+
+          <div className="text-sm text-right">
+            <Link href="/forgot-password" className="font-semibold text-blue-600 hover:text-blue-500">
+              Forgot password?
+            </Link>
+          </div>
 
           <button
             type="submit"

@@ -1,38 +1,41 @@
 "use client";
 
 /**
- * Navbar component.
- * It provides the primary navigation for the store, including search,
- * categories, and user authentication states.
+ * Navbar component provides the primary navigation for the store.
+ * It is now a Client Component to access the AuthContext state.
  */
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
-import api from '@/lib/api'; // Use the Axios instance for client-side calls
+import { useRouter } from 'next/navigation';
+import api from '@/lib/api'; // Using the Axios instance for client-side calls
 import { Category } from '@/types';
-import SearchBar from './SearchBar';
 import { useAuth } from '@/context/AuthContext';
+import SearchBar from './SearchBar';
 
 export default function Navbar() {
-    const { user, logout, isLoading: authLoading } = useAuth();
+    const { user, logout, isLoading } = useAuth();
     const [categories, setCategories] = useState<Category[]>([]);
-    const [categoriesLoading, setCategoriesLoading] = useState(true);
+    const router = useRouter();
 
-    // Fetch categories on the client side since this is now a Client Component
+    // Fetch categories on mount
     useEffect(() => {
         const fetchCategories = async () => {
             try {
-                // Axios 'api' instance handles the /api/v1 prefix and credentials
+                // Using the api (Axios) instance to benefit from interceptors
                 const res = await api.get('/categories');
+                // Backend returns items in a wrapper object
                 setCategories(res.data.items || []);
             } catch (error) {
                 console.error("Failed to fetch categories:", error);
-            } finally {
-                setCategoriesLoading(false);
             }
         };
-
         fetchCategories();
     }, []);
+
+    const handleLogout = async () => {
+        await logout();
+        router.push('/'); // Redirect to home after logout
+    };
 
     return (
         <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
@@ -59,8 +62,7 @@ export default function Navbar() {
                         >
                             All Products
                         </Link>
-                        
-                        {!categoriesLoading && categories.map((category) => (
+                        {categories.map((category) => (
                             <Link
                                 key={category.id}
                                 href={`/products?category_id=${category.id}`}
@@ -71,35 +73,39 @@ export default function Navbar() {
                         ))}
                     </div>
 
-                    {/* User Actions (Login/User Profile/Cart) */}
+                    {/* User Actions (Auth / Cart) */}
                     <div className="flex items-center space-x-4">
-                        {authLoading ? (
-                            <div className="h-4 w-12 bg-gray-200 animate-pulse rounded"></div>
+                        {isLoading ? (
+                            // Show a simple loading indicator while checking auth state
+                            <span className="text-sm text-gray-400">...</span>
                         ) : user ? (
+                            // Show user greeting and logout button if authenticated
                             <div className="flex items-center space-x-4">
                                 <span className="text-sm font-medium text-gray-700">
                                     Hi, {user.email.split('@')[0]}
                                 </span>
                                 <button 
-                                    onClick={logout}
+                                    onClick={handleLogout}
                                     className="text-sm font-medium text-red-600 hover:text-red-500"
                                 >
                                     Logout
                                 </button>
                             </div>
                         ) : (
+                            // Show Sign in link if not authenticated
                             <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                                 Sign in
                             </Link>
                         )}
 
-                        {/* Cart Icon */}
                         <div className="relative">
-                            <Link href="/cart" className="p-2 text-gray-400 hover:text-gray-500">
+                            {/* Shopping Cart icon placeholder */}
+                            <span className="p-2 text-gray-400 hover:text-gray-500 cursor-pointer">
                                 🛒
-                            </Link>
+                            </span>
                         </div>
                     </div>
+
                 </div>
             </div>
         </nav>

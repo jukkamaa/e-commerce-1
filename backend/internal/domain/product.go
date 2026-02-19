@@ -33,4 +33,5 @@ type ProductFilter struct {
 	MinPrice   float64
 	MaxPrice   float64
 	Query      string // Used for searching by name or description.
+	Sort       string // "price_asc", "price_desc", "newest"
 }

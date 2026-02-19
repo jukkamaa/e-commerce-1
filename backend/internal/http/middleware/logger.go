@@ -1,35 +1,47 @@
 package middleware
 
 import (
-	"log"  // Logging to stdout.
-	"time" // Duration measurement.
+	"log/slog" // Structured logging
+	"os"
+	"time"
 
-	"github.com/gin-gonic/gin" // Gin context.
+	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/trace" // For TraceID extraction
 )
 
-// GinLogger logs each HTTP request.
-// Principle: a minimal structured log line with request_id helps debugging.
+// GinLogger logs each HTTP request in JSON format.
+// Principle: structured logs are machine-readable and indexable (Loki).
 func GinLogger() gin.HandlerFunc {
+	// Initialize slog with JSON handler (writes to stdout)
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
-	return func(c *gin.Context) { // This function runs for each request.
-		
-		start := time.Now()         // Record start time for latency calculation.
-		path := c.Request.URL.Path  // Capture URL path.
-		method := c.Request.Method  // Capture HTTP method.
+	return func(c *gin.Context) {
+		start := time.Now()
+		path := c.Request.URL.Path
+		method := c.Request.Method
 
-		c.Next() // Execute the next middleware/handler (the actual request processing).
+		// Process request
+		c.Next()
 
-		latency := time.Since(start) // Calculate total time spent handling request.
-		status := c.Writer.Status()  // Read HTTP status code written by handler.
-		rid, _ := c.Get("request_id") // Retrieve request_id from context (set by RequestID middleware).
+		latency := time.Since(start)
+		status := c.Writer.Status()
+		rid, _ := c.Get("request_id")
 
-		// Print a single log line with important fields.
-		log.Printf("rid=%v method=%s path=%s status=%d latency=%s",
-			rid,               // Request correlation id.
-			method,            // HTTP method.
-			path,              // URL path.
-			status,            // Response status code.
-			latency.String(),  // Human-readable latency.
+		// Extract TraceID from OTel span
+		spanCtx := trace.SpanFromContext(c.Request.Context()).SpanContext()
+		traceID := ""
+		if spanCtx.HasTraceID() {
+			traceID = spanCtx.TraceID().String()
+		}
+
+		// Log structured JSON
+		logger.Info("request completed",
+			"rid", rid,
+			"method", method,
+			"path", path,
+			"status", status,
+			"latency", latency.String(),
+			"trace_id", traceID, // Link logs to traces!
 		)
 	}
 }

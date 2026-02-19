@@ -1,10 +1,11 @@
 import { apiFetch } from '@/lib/api';
 import ProductGrid from '@/components/ProductGrid';
 import FilterSidebar from '@/components/FilterSidebar';
+import ProductSort from '@/components/ProductSort';
 import { Product, Category } from '@/types';
 
 export default async function ProductsPage(props: {
-  searchParams: Promise<{ q?: string; category_id?: string; min_price?: string; max_price?: string }>;
+  searchParams: Promise<{ q?: string; category_id?: string; min_price?: string; max_price?: string; sort?: string }>;
 }) {
   const searchParams = await props.searchParams;
   const validParams = Object.entries(searchParams)
@@ -28,9 +29,13 @@ export default async function ProductsPage(props: {
         <FilterSidebar categories={categoriesData.items} />
 
         <div className="flex-1">
-          <h1 className="text-3xl font-bold text-gray-900 mb-8">
-            {searchParams.q ? `Results for "${searchParams.q}"` : 'Catalog'}
-          </h1>
+          <div className="flex justify-between items-center mb-6">
+            <h1 className="text-3xl font-bold text-gray-900">
+              {searchParams.q ? `Results for "${searchParams.q}"` : 'Catalog'}
+            </h1>
+            <ProductSort />
+          </div>
+
           <ProductGrid products={productsData.items} />
         </div>
       </div>

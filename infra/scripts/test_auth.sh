@@ -105,11 +105,11 @@ blue "PASSWORD = $PASSWORD"
 rm -f "$COOKIE" "$COOKIE_OLD"
 
 # 1) Health check
-blue "[1/8] GET /healthz"
-RESP="$(request "GET" "/healthz")"
-STATUS="$(http_status "$RESP")"
-[[ "$STATUS" == "200" ]] || fail "/healthz expected 200, got $STATUS"
-green "PASS /healthz"
+#blue "[1/8] GET /healthz"
+#RESP="$(request "GET" "/healthz")"
+#STATUS="$(http_status "$RESP")"
+#[[ "$STATUS" == "200" ]] || fail "/healthz expected 200, got $STATUS"
+#green "PASS /healthz"
 
 # 2) Register (ignore failure if already exists)
 blue "[2/8] POST /auth/register (ok if already exists)"

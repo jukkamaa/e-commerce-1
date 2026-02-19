@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
 // NewRouter wires middleware, routes, and dependencies into a Gin engine.
@@ -35,30 +36,31 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 
 	// 3. Global Middleware Stack
 	// Order: RequestID -> Logging -> Recovery -> CORS
-	r.Use(middleware.RequestID())         // Tracks request lifecycle.
-	r.Use(middleware.GinLogger())         // Structured logging with RequestID.
-	r.Use(gin.Recovery())                 // Prevents crashes from panics.
-	r.Use(middleware.CORS(cfg.WebOrigin)) // Allows frontend communication.
+	r.Use(middleware.RequestID())              // Tracks request lifecycle.
+	r.Use(otelgin.Middleware("ecommerce-api")) // Tracing middleware (must run before logger for trace_id)
+	r.Use(middleware.GinLogger())              // Structured logging with RequestID.
+	r.Use(gin.Recovery())                      // Prevents crashes from panics.
+	r.Use(middleware.CORS(cfg.WebOrigin))      // Allows frontend communication.
 
 	// 4. Layer Initialization (Dependency Injection)
 	// --- Repositories (Data Access Layer) ---
 	productRepo := repo.NewProductRepo(pool)
-	userRepo    := repo.NewUserRepo(pool)
-	tokenRepo   := repo.NewTokenRepo(pool)
-	oauthRepo   := repo.NewOAuthAccountRepo(pool)
+	userRepo := repo.NewUserRepo(pool)
+	tokenRepo := repo.NewTokenRepo(pool)
+	oauthRepo := repo.NewOAuthAccountRepo(pool)
 	categoryRepo := repo.NewCategoryRepo(pool)
 
 	// --- Services (Business Logic Layer) ---
 	productService := service.NewProductService(productRepo)
-	authService    := service.NewAuthService(cfg, userRepo, tokenRepo)
-	tokenSvc       := service.NewTokenService(authService)
-	oauthSvc       := service.NewOAuthService(userRepo, oauthRepo, tokenSvc)
+	authService := service.NewAuthService(cfg, userRepo, tokenRepo)
+	tokenSvc := service.NewTokenService(authService)
+	oauthSvc := service.NewOAuthService(userRepo, oauthRepo, tokenSvc)
 	categoryService := service.NewCategoryService(categoryRepo)
 
 	// --- Handlers (Presentation Layer) ---
 	productHandler := handler.NewProductHandler(productService)
-	authHandler    := handler.NewAuthHandler(cfg, authService)
-	googleHandler  := handler.NewGoogleAuthHandler(cfg, oauthClient, oauthSvc)
+	authHandler := handler.NewAuthHandler(cfg, authService)
+	googleHandler := handler.NewGoogleAuthHandler(cfg, oauthClient, oauthSvc)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 
 	// 5. Route Definitions

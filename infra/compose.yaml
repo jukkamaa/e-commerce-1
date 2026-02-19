@@ -64,62 +64,62 @@ services:
   # =========================================================================
 
   # --- Prometheus: Metrics Scraper ---
-  #prometheus:
-  #  image: prom/prometheus:latest
-  #  container_name: ecommerce-prometheus
-  #  volumes:
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ecommerce-prometheus
+    volumes:
       # Mount custom configuration file
-  #    - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-  #  ports:
-  #    - "9090:9090" # Prometheus UI and API port
-  #  depends_on:
-  #    - postgres # Ensure DB is started (though Prom doesn't strictly depend on it, maybe for order)
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090" # Prometheus UI and API port
+    depends_on:
+      - postgres # Ensure DB is started (though Prom doesn't strictly depend on it, maybe for order)
 
   # --- Loki: Log Aggregation System ---
-  #loki:
-  #  image: grafana/loki:latest
-  #  container_name: ecommerce-loki
-  #  command: ["-config.file=/etc/loki/config.yml"] # Start with custom config
-  #  volumes:
+  loki:
+    image: grafana/loki:latest
+    container_name: ecommerce-loki
+    command: ["-config.file=/etc/loki/config.yml"] # Start with custom config
+    volumes:
       # Mount config file
-  #    - ./docker/loki/config.yml:/etc/loki/config.yml:ro
-  #    - loki_data:/loki # Persist log data
-  #  ports:
-  #    - "3100:3100" # Loki API port
+      - ./docker/loki/config.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki # Persist log data
+    ports:
+      - "3100:3100" # Loki API port
 
   # --- Tempo: Distributed Tracing Backend ---
-  #tempo:
-  #  image: grafana/tempo:latest
-  #  container_name: ecommerce-tempo
-  #  command: ["-config.file=/etc/tempo/config.yml"] # Start with custom config
-  #  volumes:
-  #    # Mount config file
-  #    - ./docker/tempo/config.yml:/etc/tempo/config.yml:ro
-  #    - tempo_data:/tmp/tempo # Persist trace data
-  #  ports:
-  #    - "3200:3200"   # Tempo HTTP API
-  #    - "4317:4317"   # OTLP gRPC receiver (OpenTelemetry)
-  #    - "4318:4318"   # OTLP HTTP receiver (OpenTelemetry)
+  tempo:
+    image: grafana/tempo:latest
+    container_name: ecommerce-tempo
+    command: ["-config.file=/etc/tempo/config.yml"] # Start with custom config
+    volumes:
+      # Mount config file
+      - ./docker/tempo/config.yml:/etc/tempo/config.yml:ro
+      - tempo_data:/tmp/tempo # Persist trace data
+    ports:
+      - "3200:3200"   # Tempo HTTP API
+      - "4317:4317"   # OTLP gRPC receiver (OpenTelemetry)
+      - "4318:4318"   # OTLP HTTP receiver (OpenTelemetry)
 
   # --- Grafana: Visualization Dashboard ---
-  #grafana:
-  #  image: grafana/grafana:latest
-  #  container_name: ecommerce-grafana
-  #  env_file:
-  #    - ./env/.env # Load secrets if needed
-  #  environment:
-  #    GF_SECURITY_ADMIN_USER: admin # Default admin username
-  #    GF_SECURITY_ADMIN_PASSWORD: admin # Default admin password
-  #  volumes:
-  #    # Mount provisioning configs (datasources/dashboards)
-  #    - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
-  #    - grafana_data:/var/lib/grafana # Persist Grafana storage (users, dashboards)
-  #  ports:
-  #    - "3001:3000" # Map host 3001 to container 3000 (UI)
-  #  depends_on:
-  #    - prometheus # Start after datasources are ready
-  #    - loki
-  #    - tempo
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ecommerce-grafana
+    env_file:
+      - ./env/.env # Load secrets if needed
+    environment:
+      GF_SECURITY_ADMIN_USER: admin # Default admin username
+      GF_SECURITY_ADMIN_PASSWORD: admin # Default admin password
+    volumes:
+      # Mount provisioning configs (datasources/dashboards)
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana # Persist Grafana storage (users, dashboards)
+    ports:
+      - "3001:3000" # Map host 3001 to container 3000 (UI)
+    depends_on:
+      - prometheus # Start after datasources are ready
+      - loki
+      - tempo
 
   # =========================================================================
   # APPLICATION SERVICES
@@ -159,6 +159,6 @@ volumes:
   pg_data:       # PostgreSQL data
   #rabbitmq_data: # RabbitMQ data
   #es_data:       # Elasticsearch data
-  #grafana_data:  # Grafana data
-  #loki_data:     # Loki data
-  #tempo_data:    # Tempo data
+  grafana_data:  # Grafana data
+  loki_data:     # Loki data
+  tempo_data:    # Tempo data

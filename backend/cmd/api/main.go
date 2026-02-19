@@ -1,17 +1,18 @@
 package main
 
 import (
-	"context"       // Provides context support for cancellations, deadlines, request-scoped values.
-	"log"           // Simple logging to stdout/stderr.
-	"net/http"      // Used for HTTP server types and errors.
-	"os"            // OS primitives (signals, env, etc.).
-	"os/signal"     // Helps us listen to CTRL+C / termination signals.
-	"syscall"       // Provides system call constants like SIGTERM.
-	"time"          // Timeouts and durations.
+	"context"   // Provides context support for cancellations, deadlines, request-scoped values.
+	"log"       // Simple logging to stdout/stderr.
+	"net/http"  // Used for HTTP server types and errors.
+	"os"        // OS primitives (signals, env, etc.).
+	"os/signal" // Helps us listen to CTRL+C / termination signals.
+	"syscall"   // Provides system call constants like SIGTERM.
+	"time"      // Timeouts and durations.
 
-	"ecommerce/internal/config" // Our own package that loads environment config.
-	"ecommerce/internal/db"     // Our own package that connects to Postgres.
-	ihttp "ecommerce/internal/http" // Alias import: avoid name collision with net/http; our http package is internal/http.
+	"ecommerce/internal/config"        // Our own package that loads environment config.
+	"ecommerce/internal/db"            // Our own package that connects to Postgres.
+	ihttp "ecommerce/internal/http"    // Alias import: avoid name collision with net/http; our http package is internal/http.
+	"ecommerce/internal/observability" // Tracing setup.
 )
 
 // Principle: Load config -> connect dependencies (DB) -> build router -> start server -> graceful shutdown.
@@ -32,6 +33,20 @@ func main() {
 	}
 	defer pool.Close() // Ensure connections are closed when program exits.
 
+	// Initialize OpenTelemetry Tracer
+	// Logs traces to Tempo (via OTLP HTTP)
+	tp, err := observability.InitTracer(ctx, "ecommerce-api", "http://tempo:4318/v1/traces")
+	if err != nil {
+		log.Printf("failed to init tracer: %v", err)
+	} else {
+		// Ensure tracer flushes pending spans before exit
+		defer func() {
+			if err := tp.Shutdown(context.Background()); err != nil {
+				log.Printf("failed to shutdown tracer: %v", err)
+			}
+		}()
+	}
+
 	// Create the HTTP router (Gin engine) with all routes and middleware.
 	router := ihttp.NewRouter(cfg, pool)
 
@@ -50,7 +65,7 @@ func main() {
 			if err != http.ErrServerClosed {
 				log.Printf("server stopped unexpectedly: %v", err) // Log unexpected shutdown reason.
 			}
-			
+
 		}
 	}()
 
@@ -61,6 +76,6 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel() // Ensure the timeout context is cleaned up.
 
-	_ = srv.Shutdown(shutdownCtx) // Ask HTTP server to stop accepting connections and finish active requests.
+	_ = srv.Shutdown(shutdownCtx)        // Ask HTTP server to stop accepting connections and finish active requests.
 	log.Println("api shutdown complete") // Confirm shutdown finished.
 }

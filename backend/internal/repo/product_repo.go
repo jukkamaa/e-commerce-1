@@ -69,8 +69,16 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 		argID++
 	}
 
-	// Always sort by newest items.
-	query += " ORDER BY created_at DESC"
+	// Sort order
+	switch filter.Sort {
+	case "price_asc":
+		query += " ORDER BY price ASC"
+	case "price_desc":
+		query += " ORDER BY price DESC"
+	default:
+		// Default to newest
+		query += " ORDER BY created_at DESC"
+	}
 
 	// Execute the dynamic query
 	rows, err := r.pool.Query(ctx, query, args...)
