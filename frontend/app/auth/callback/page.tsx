@@ -1,17 +1,14 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 
-export default function AuthCallbackPage() {
+function CallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-
   const { loginWithToken } = useAuth();
-
   const [error, setError] = useState<string | null>(null);
-
   const processedToken = useRef<string | null>(null);
 
   useEffect(() => {
@@ -44,4 +41,12 @@ export default function AuthCallbackPage() {
   }
 
   return <div>Signing you in…</div>;
+}
+
+export default function AuthCallbackPage() {
+  return (
+    <Suspense fallback={<div>Loading authentication...</div>}>
+      <CallbackContent />
+    </Suspense>
+  );
 }

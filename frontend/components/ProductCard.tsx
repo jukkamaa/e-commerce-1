@@ -1,0 +1,40 @@
+/**
+ * ProductCard displays a summary of a single product.
+ * It formats the price string and provides a link to the details page.
+ */
+import Link from 'next/link';
+import { Product } from '@/types'; // Ensure you have shared types
+
+export default function ProductCard({ product }: { product: Product }) {
+  // Price formatting logic: converting the string from Go back to a localized currency format.
+  const formattedPrice = new Intl.NumberFormat('fi-FI', {
+    style: 'currency',
+    currency: 'EUR',
+  }).format(parseFloat(product.price));
+
+  return (
+    <div className="group relative border p-4 rounded-lg hover:shadow-lg transition-shadow bg-white">
+      {/* Product Image placeholder */}
+      <div className="aspect-square w-full overflow-hidden rounded-md bg-gray-200 group-hover:opacity-75">
+        <img
+          src={product.images?.[0]?.url || '/placeholder-product.jpg'}
+          alt={product.name}
+          className="h-full w-full object-cover object-center"
+        />
+      </div>
+
+      <div className="mt-4 flex justify-between">
+        <div>
+          <h3 className="text-sm text-gray-700 font-bold">
+            <Link href={`/products/${product.id}`}>
+              <span aria-hidden="true" className="absolute inset-0" />
+              {product.name}
+            </Link>
+          </h3>
+          <p className="mt-1 text-sm text-gray-500">{product.brand}</p>
+        </div>
+        <p className="text-sm font-medium text-gray-900">{formattedPrice}</p>
+      </div>
+    </div>
+  );
+}

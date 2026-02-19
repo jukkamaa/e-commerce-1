@@ -25,7 +25,7 @@ set -euo pipefail
 # Tip:
 #   You can change EMAIL/PASSWORD below.
 
-BASE_URL="${BASE_URL:-http://localhost:8080}"        # Base API URL (can override: BASE_URL=... ./test_auth.sh)
+BASE_URL="${BASE_URL:-http://localhost:8080/api/v1}"        # Base API URL (can override: BASE_URL=... ./test_auth.sh)
 EMAIL="${EMAIL:-test1@example.com}"                   # Test email (can override)
 PASSWORD="${PASSWORD:-Password123!}"                 # Test password (can override)
 

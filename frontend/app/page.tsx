@@ -9,7 +9,7 @@ export default function Home() {
     return (
       <div>
         <h1>Not logged in</h1>
-        <a href="http://localhost:8080/auth/google/start">
+        <a href={`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'}/api/v1/auth/google/start`}>
           Login with Google
         </a>
       </div>
