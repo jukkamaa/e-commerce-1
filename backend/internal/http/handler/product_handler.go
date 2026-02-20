@@ -9,6 +9,7 @@ import (
 	"ecommerce/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // ProductHandler holds dependencies for product endpoints.
@@ -58,6 +59,11 @@ func (h *ProductHandler) List(c *gin.Context) {
 // GetByID handles GET /products/:id.
 func (h *ProductHandler) GetByID(c *gin.Context) {
 	id := c.Param("id")
+
+	if _, err := uuid.Parse(id); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid product id format"})
+		return
+	}
 
 	p, err := h.svc.GetByID(c.Request.Context(), id)
 	if err != nil {

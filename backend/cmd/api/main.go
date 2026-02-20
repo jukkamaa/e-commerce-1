@@ -35,7 +35,7 @@ func main() {
 
 	// Initialize OpenTelemetry Tracer
 	// Logs traces to Tempo (via OTLP HTTP)
-	tp, err := observability.InitTracer(ctx, "ecommerce-api", "http://tempo:4318/v1/traces")
+	tp, err := observability.InitTracer(ctx, "ecommerce-api", "tempo:4318")
 	if err != nil {
 		log.Printf("failed to init tracer: %v", err)
 	} else {
