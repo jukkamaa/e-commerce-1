@@ -86,9 +86,7 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 		return nil, fmt.Errorf("repo query failed: %w", err)
 	}
 	defer rows.Close()
-
-	var out []domain.Product
-
+	out := []domain.Product{}
 	for rows.Next() {
 		var p domain.Product
 

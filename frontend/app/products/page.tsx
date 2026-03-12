@@ -26,7 +26,7 @@ export default async function ProductsPage(props: {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <div className="flex flex-col lg:flex-row gap-x-8">
         {/* Pass categories from Server to Client Component */}
-        <FilterSidebar categories={categoriesData.items} />
+        <FilterSidebar categories={categoriesData.items || []} />
 
         <div className="flex-1">
           <div className="flex justify-between items-center mb-6">
@@ -36,7 +36,7 @@ export default async function ProductsPage(props: {
             <ProductSort />
           </div>
 
-          <ProductGrid products={productsData.items} />
+          <ProductGrid products={productsData.items || []} />
         </div>
       </div>
     </div>

@@ -30,7 +30,7 @@ func (r *CategoryRepo) List(ctx context.Context) ([]domain.Category, error) {
 	defer rows.Close()
 
 	// Creating empty list for categories
-	var categories []domain.Category
+	categories := []domain.Category{}
 
 	// Looping every row
 	for rows.Next() {

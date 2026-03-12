@@ -5,8 +5,8 @@ import axios from 'axios';
  * It handles Silent Refresh automatically via interceptors.
  */
 const api = axios.create({
-    // Important: Use the /api/v1 prefix to match your Go router
-    baseURL: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'}/api/v1`,
+    // Important: Use the /api/v1 prefix to match your Go router (routed via next rewrite proxy)
+    baseURL: '/api/v1',
     withCredentials: true,
 });
 
@@ -44,16 +44,16 @@ api.interceptors.response.use(
     async (error) => {
         const originalRequest = error.config;
 
-        // If 401 Unauthorized and not yet retried...
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        // If 401 Unauthorized, not yet retried, and the request is NOT the refresh endpoint...
+        if (error.response?.status === 401 && !originalRequest._retry && originalRequest.url !== '/auth/refresh') {
             originalRequest._retry = true;
 
             try {
-                // 1. Call the refresh endpoint using the /api/v1 prefix
+                // 1. Call the refresh endpoint using the /api/v1 prefix implicitly
                 const { data } = await axios.post(
-                    `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'}/api/v1/auth/refresh`,
+                    '/auth/refresh',
                     {},
-                    { withCredentials: true }
+                    { baseURL: '/api/v1', withCredentials: true }
                 );
 
                 const newAccessToken = data.access_token;
@@ -65,10 +65,8 @@ api.interceptors.response.use(
                 originalRequest.headers['Authorization'] = `Bearer ${newAccessToken}`;
                 return api(originalRequest);
             } catch (refreshError) {
-                // If refresh fails, clear session and redirect
-                if (typeof window !== 'undefined') {
-                    window.location.href = '/login';
-                }
+                // If refresh fails, just return the rejected promise.
+                // AuthContext will catch this and gracefully set user to null.
                 return Promise.reject(refreshError);
             }
         }

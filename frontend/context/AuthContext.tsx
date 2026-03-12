@@ -35,8 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
      */
     const checkUser = useCallback(async () => {
         try {
-            // Reitti on nyt /api/v1/auth/me (Axios-instanssissa on jo /api/v1 prefiksi)
-            const { data } = await api.get("/auth/me");
+            // Reitti on nyt /api/v1/me (Axios-instanssissa on jo /api/v1 prefiksi)
+            const { data } = await api.get("/me");
             setUser(data);
         } catch (error) {
             setUser(null);
