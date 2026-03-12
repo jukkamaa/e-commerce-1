@@ -8,7 +8,7 @@ set -euo pipefail # Strict mode: exit on error, undefined var, or pipe fail
 cd "$(dirname "$0")/../.."
 
 # Path to the environment variables file
-ENV_FILE="infra/env/.env"
+ENV_FILE=".env"
 
 # Load environment variables from the file
 # 'set -a' automatically exports all variables defined in the source file

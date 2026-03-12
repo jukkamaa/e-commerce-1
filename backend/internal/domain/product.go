@@ -11,6 +11,13 @@ var (
 	ErrInternal = errors.New("internal system error")
 )
 
+// ProductImage represents a single image URL attached to a product
+type ProductImage struct {
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	IsMain bool   `json:"is_main"`
+}
+
 // Product is the domain representation of a product.
 // Principle: domain models are “what the system knows”, independent of HTTP or DB specifics.
 type Product struct {
@@ -22,6 +29,7 @@ type Product struct {
 	CategoryID  *string        `json:"category_id,omitempty"` // Optional category reference.
 	Brand       *string        `json:"brand,omitempty"`       // Optional brand.
 	Attributes  map[string]any `json:"attributes"`            // Flexible attributes (jsonb in DB).
+	Images      []ProductImage `json:"images"`                // Array of image objects.
 	CreatedAt   time.Time      `json:"created_at"`            // Creation timestamp.
 	UpdatedAt   time.Time      `json:"updated_at"`            // Update timestamp.
 }

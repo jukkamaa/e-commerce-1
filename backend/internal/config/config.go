@@ -41,14 +41,14 @@ func Load() Config {
 		APIPort: getEnv("API_PORT", "8080"), // Read API_PORT or default "8080".
 
 		DBHost:     getEnv("DB_HOST", "postgres"),      // Use "postgres" (docker service name) by default.
-		DBName:     getEnv("POSTGRES_DB", "app"),       // Read DB name from env used by Postgres container.
-		DBUser:     getEnv("POSTGRES_USER", "app"),     // Read DB user.
-		DBPassword: getEnv("POSTGRES_PASSWORD", "app"), // Read DB password.
+		DBName:     mustEnv("POSTGRES_DB"),             // Read DB name from env used by Postgres container.
+		DBUser:     mustEnv("POSTGRES_USER"),           // Read DB user.
+		DBPassword: mustEnv("POSTGRES_PASSWORD"),       // Read DB password.
 		DBPort:     getEnv("POSTGRES_PORT", "5432"),    // Read DB port.
 		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),    // In dev, disable SSL for simplicity.
 
-		JWTAccessSecret:  getEnv("JWT_ACCESS_SECRET", "dev_access_secret_change_me"),   // Dev default (change later).
-		JWTRefreshSecret: getEnv("JWT_REFRESH_SECRET", "dev_refresh_secret_change_me"), // Dev default (change later).
+		JWTAccessSecret:  mustEnv("JWT_ACCESS_SECRET"),   // Required access secret
+		JWTRefreshSecret: mustEnv("JWT_REFRESH_SECRET"), // Required refresh secret
 
 		//WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
 		WebOrigin: mustEnv("WEB_ORIGIN"),

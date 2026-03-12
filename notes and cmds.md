@@ -1,7 +1,7 @@
 # Starting the stack:
 New command:
 ```
-docker compose --env-file infra/env/.env -f infra/compose.yaml up -d --build
+docker compose --env-file .env up -d --build
 
 ```
 
@@ -13,7 +13,7 @@ Old command:
 
 # Shutdown the stack:
 ```
-docker compose -f infra/compose.yaml --env-file infra/env/.env down
+docker compose --env-file .env down
 ```
 
 
