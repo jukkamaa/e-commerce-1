@@ -9,7 +9,7 @@ services:
     image: postgres:16 # Using official PostgreSQL 16 image
     container_name: ecommerce-postgres # Explicit container name for easy reference
     env_file:
-      - ./env/.env # Load environment variables from this file (e.g. secrets)
+      - .env # Load environment variables from this file (e.g. secrets)
     environment:
       # Inject specific variables for Postgres configuration
       POSTGRES_DB: ${POSTGRES_DB} # Database name created on init
@@ -69,7 +69,7 @@ services:
     container_name: ecommerce-prometheus
     volumes:
       # Mount custom configuration file
-      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "9090:9090" # Prometheus UI and API port
     depends_on:
@@ -82,7 +82,7 @@ services:
     command: ["-config.file=/etc/loki/config.yml"] # Start with custom config
     volumes:
       # Mount config file
-      - ./docker/loki/config.yml:/etc/loki/config.yml:ro
+      - ./infra/docker/loki/config.yml:/etc/loki/config.yml:ro
       - loki_data:/loki # Persist log data
     ports:
       - "3100:3100" # Loki API port
@@ -94,7 +94,7 @@ services:
     command: ["-config.file=/etc/tempo/config.yml"] # Start with custom config
     volumes:
       # Mount config file
-      - ./docker/tempo/config.yml:/etc/tempo/config.yml:ro
+      - ./infra/docker/tempo/config.yml:/etc/tempo/config.yml:ro
       - tempo_data:/tmp/tempo # Persist trace data
     ports:
       - "3200:3200"   # Tempo HTTP API
@@ -106,13 +106,13 @@ services:
     image: grafana/grafana:latest
     container_name: ecommerce-grafana
     env_file:
-      - ./env/.env # Load secrets if needed
+      - .env # Load secrets if needed
     environment:
-      GF_SECURITY_ADMIN_USER: admin # Default admin username
-      GF_SECURITY_ADMIN_PASSWORD: admin # Default admin password
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
     volumes:
       # Mount provisioning configs (datasources/dashboards)
-      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana # Persist Grafana storage (users, dashboards)
     ports:
       - "3001:3000" # Map host 3001 to container 3000 (UI)
@@ -127,10 +127,10 @@ services:
   # =========================================================================
   
   api:
-    build: ../backend # Build context from parent backend folder
+    build: ./backend # Build context from backend folder
     container_name: ecommerce-api
     env_file:
-      - ./env/.env
+      - .env
     ports:
       - "${API_PORT}:8080" # Expose API port
     depends_on:
@@ -144,7 +144,7 @@ services:
       POSTGRES_PORT: 5432 # Override env file (which has 5433 for host) to use internal port
   
   frontend:
-    build: ../frontend # Build context from parent frontend folder
+    build: ./frontend # Build context from frontend folder
     container_name: ecommerce-frontend
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${API_PORT} # Config for client-side fetches

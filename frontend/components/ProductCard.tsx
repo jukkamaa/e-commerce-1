@@ -12,12 +12,20 @@ export default function ProductCard({ product }: { product: Product }) {
     currency: 'EUR',
   }).format(parseFloat(product.price));
 
+  // Determine the image source. Replace old extensions with .webp since we converted mockup images.
+  const rawUrl = product.images?.[0]?.url;
+  const imageUrl = rawUrl ? rawUrl.replace(/\.(png|jpe?g)$/i, '.webp') : undefined;
+  
+  const imageSrc = imageUrl 
+    ? (imageUrl.startsWith('http') || imageUrl.startsWith('/') ? imageUrl : `/mockups/${imageUrl}`)
+    : '/placeholder-product.webp';
+
   return (
     <div className="group relative border p-4 rounded-lg hover:shadow-lg transition-shadow bg-white">
       {/* Product Image placeholder */}
       <div className="aspect-square w-full overflow-hidden rounded-md bg-gray-200 group-hover:opacity-75">
         <img
-          src={product.images?.[0]?.url || '/placeholder-product.jpg'}
+          src={imageSrc}
           alt={product.name}
           className="h-full w-full object-cover object-center"
         />

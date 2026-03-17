@@ -29,9 +29,20 @@ func NewProductRepo(pool *pgxpool.Pool) *ProductRepo {
 func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) {
 
 	// Base query: price::text ensures numeric precision is kept as string in Go.
+	// COALESCE with json_agg retrieves related product_images as a single JSON array per product.
 	query := `
-		SELECT id, name, description, price::text, stock_qty, category_id, brand, attributes, created_at, updated_at
-		FROM products
+		SELECT 
+			p.id, p.name, p.description, p.price::text, p.stock_qty, p.category_id, p.brand, p.attributes, 
+			COALESCE(
+				(
+					SELECT json_agg(json_build_object('id', pi.id, 'url', pi.url, 'is_main', (pi.sort_order = 0))) 
+					FROM product_images pi 
+					WHERE pi.product_id = p.id
+				), 
+				'[]'::json
+			) AS images,
+			p.created_at, p.updated_at
+		FROM products p
 		WHERE 1=1`
 
 	var args []interface{}
@@ -42,21 +53,21 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 
 	// Filter by category
 	if filter.CategoryID != "" {
-		query += fmt.Sprintf(" AND category_id = $%d", argID)
+		query += fmt.Sprintf(" AND p.category_id = $%d", argID)
 		args = append(args, filter.CategoryID)
 		argID++
 	}
 
 	// Filter by minimum price
 	if filter.MinPrice > 0 {
-		query += fmt.Sprintf(" AND price >= $%d", argID)
+		query += fmt.Sprintf(" AND p.price >= $%d", argID)
 		args = append(args, filter.MinPrice)
 		argID++
 	}
 
 	// Filter by Maximum price
 	if filter.MaxPrice > 0 {
-		query += fmt.Sprintf(" AND price <= $%d", argID)
+		query += fmt.Sprintf(" AND p.price <= $%d", argID)
 		args = append(args, filter.MaxPrice)
 		argID++
 	}
@@ -64,7 +75,7 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 	// Partial match search (name or description)
 	if filter.Query != "" {
 		// Use ILIKE for case-insensive search.
-		query += fmt.Sprintf(" AND (name ILIKE $%d OR description ILIKE $%d)", argID, argID)
+		query += fmt.Sprintf(" AND (p.name ILIKE $%d OR p.description ILIKE $%d)", argID, argID)
 		args = append(args, "%"+filter.Query+"%")
 		argID++
 	}
@@ -72,12 +83,12 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 	// Sort order
 	switch filter.Sort {
 	case "price_asc":
-		query += " ORDER BY price ASC"
+		query += " ORDER BY p.price ASC"
 	case "price_desc":
-		query += " ORDER BY price DESC"
+		query += " ORDER BY p.price DESC"
 	default:
 		// Default to newest
-		query += " ORDER BY created_at DESC"
+		query += " ORDER BY p.created_at DESC"
 	}
 
 	// Execute the dynamic query
@@ -92,7 +103,7 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 
 		// pgx handles scanning directly into map[string]any for JSONB columns!
 		if err := rows.Scan(
-			&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty, &p.CategoryID, &p.Brand, &p.Attributes, &p.CreatedAt, &p.UpdatedAt,
+			&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty, &p.CategoryID, &p.Brand, &p.Attributes, &p.Images, &p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("repo scan failed: %w", err)
 		}
@@ -107,15 +118,25 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 // Principle: Mapping DB-specific errors to domain errors decouples layers.
 func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, error) {
 	row := r.pool.QueryRow(ctx, `
-        SELECT id, name, description, price::text, stock_qty, category_id, brand, attributes, created_at, updated_at
-        FROM products
-        WHERE id = $1
+        SELECT 
+			p.id, p.name, p.description, p.price::text, p.stock_qty, p.category_id, p.brand, p.attributes,
+			COALESCE(
+				(
+					SELECT json_agg(json_build_object('id', pi.id, 'url', pi.url, 'is_main', (pi.sort_order = 0))) 
+					FROM product_images pi 
+					WHERE pi.product_id = p.id
+				), 
+				'[]'::json
+			) AS images,
+			p.created_at, p.updated_at
+        FROM products p
+        WHERE p.id = $1
     `, id)
 
 	var p domain.Product
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty,
-		&p.CategoryID, &p.Brand, &p.Attributes, &p.CreatedAt, &p.UpdatedAt,
+		&p.CategoryID, &p.Brand, &p.Attributes, &p.Images, &p.CreatedAt, &p.UpdatedAt,
 	)
 
 	if err != nil {
