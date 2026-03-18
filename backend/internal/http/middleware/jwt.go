@@ -68,7 +68,7 @@ func JWTAuth(cfg config.Config) gin.HandlerFunc {
 		}
 
 		// Store values to Gin context for handlers.
-		c.Set("user_is", sub)	// Save user id.
+		c.Set("user_id", sub)	// Save user id.
 		c.Set("role", role)		// Save role.
 
 		c.Next()	// Continue to next handler.

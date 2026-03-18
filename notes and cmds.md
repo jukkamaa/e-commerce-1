@@ -1,21 +1,26 @@
 # Starting the stack:
-New command:
+In project root folder:
 ```
-docker compose --env-file .env up -d --build
+docker compose up --build
 
-```
+or
 
-
-Old command:
-```
-./infra/scripts/dev.sh
+docker compose up
 ```
 
 # Shutdown the stack:
 ```
-docker compose --env-file .env down
+docker compose stop
+
+or remove containers
+
+docker compose down
 ```
 
+# Accessing database:
+```
+docker exec -it ecommerce-postgres psql -U app -d app
+```
 
 
 # logs

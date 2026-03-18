@@ -5,7 +5,7 @@ import (
 	"time"    // Token expiry durations.
 
 	"ecommerce/internal/config" // Config for JWT secrets.
-	// Domain User type.
+	"ecommerce/internal/domain" // Domain User type.
 	"ecommerce/internal/repo" // Repo interfaces/sentinels.
 	"ecommerce/internal/util" // Password hashing + token utils.
 
@@ -254,4 +254,8 @@ func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (*Aut
 	}
 
 	return res, nil
+}
+
+func (s *AuthService) GetUser(ctx context.Context, id string) (*domain.User, error) {
+return s.users.GetByID(ctx, id)
 }
