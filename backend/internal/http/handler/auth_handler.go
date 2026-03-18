@@ -135,12 +135,26 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 // Me handles GET /me (protected).
 // Principle: reads user_id from JWT middleware context.
 func (h *AuthHandler) Me(c *gin.Context) {
-	userID, _ := c.Get("user_id") // Get user id set by JWT middleware.
+	userIDStr, ok := c.Get("user_id") // Get user id set by JWT middleware.
+	if !ok {
+		writeError(c, service.ErrUnauthorized)
+		return
+	}
 	role, _ := c.Get("role")      // Get role from JWT claims.
 
+	user, err := h.svc.GetUser(c.Request.Context(), userIDStr.(string))
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"id": userIDStr, // Return user id.
+			"role":    role,   // Return role.
+		})
+		return
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"user_id": userID, // Return user id.
-		"role":    role,   // Return role.
+		"id": user.ID,
+		"email": user.Email,
+		"role": user.Role,
 	})
 }
 
