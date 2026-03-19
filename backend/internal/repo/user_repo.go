@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"time"
 
 	"ecommerce/internal/domain" // Domain types.
 
@@ -95,4 +96,82 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error)
 	}
 
 	return &u, nil // Return pointer to user.
+}
+
+// StorePasswordResetToken stores a generated token hash.
+func (r *UserRepo) StorePasswordResetToken(ctx context.Context, userID string, tokenHash string, expiresAt time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO password_resets (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)
+	`, userID, tokenHash, expiresAt)
+	return err
+}
+
+// GetUserIDByResetToken finds a user ID by a valid reset token hash.
+func (r *UserRepo) GetUserIDByResetToken(ctx context.Context, tokenHash string) (string, error) {
+	var userID string
+	err := r.pool.QueryRow(ctx, `
+		SELECT user_id FROM password_resets
+		WHERE token_hash = $1 AND expires_at > CURRENT_TIMESTAMP
+		ORDER BY created_at DESC LIMIT 1
+	`, tokenHash).Scan(&userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", domain.ErrNotFound
+		}
+		return "", err
+	}
+	return userID, nil
+}
+
+// UpdatePassword updates a user's password and invalidates tokens.
+func (r *UserRepo) UpdatePassword(ctx context.Context, userID, newPasswordHash string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil { return err }
+	defer tx.Rollback(ctx)
+
+	_, err = tx.Exec(ctx, "UPDATE users SET password_hash = $1 WHERE id = $2", newPasswordHash, userID)
+	if err != nil { return err }
+
+	_, err = tx.Exec(ctx, "DELETE FROM password_resets WHERE user_id = $1", userID)
+	if err != nil { return err }
+
+	return tx.Commit(ctx)
+}
+
+// StoreEmailVerificationToken stores a new verification token
+func (r *UserRepo) StoreEmailVerificationToken(ctx context.Context, userID string, tokenHash string, expiresAt time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO email_verifications (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)
+	`, userID, tokenHash, expiresAt)
+	return err
+}
+
+// VerifyEmail marks a user as verified via token hash
+func (r *UserRepo) VerifyEmail(ctx context.Context, tokenHash string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil { return err }
+	defer tx.Rollback(ctx)
+
+	var userID string
+	err = tx.QueryRow(ctx, `
+		SELECT user_id FROM email_verifications 
+		WHERE token_hash = $1 AND expires_at > CURRENT_TIMESTAMP
+	`, tokenHash).Scan(&userID)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		return err
+	}
+
+	_, err = tx.Exec(ctx, "UPDATE users SET is_email_verified = true WHERE id = $1", userID)
+	if err != nil { return err }
+
+	_, err = tx.Exec(ctx, "DELETE FROM email_verifications WHERE user_id = $1", userID)
+	if err != nil { return err }
+
+	return tx.Commit(ctx)
 }

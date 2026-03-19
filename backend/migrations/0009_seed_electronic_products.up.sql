@@ -35,5 +35,5 @@ BEGIN
         RETURNING id, name
     )
     INSERT INTO product_images (product_id, url)
-    SELECT id, '/mockups/' || replace(lower(name), ' ', '-') || '.jpg' FROM new_products;
+    SELECT id, '/mockups/' || replace(lower(name), ' ', '-') || '.webp' FROM new_products;
 END $$;

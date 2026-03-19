@@ -6,12 +6,34 @@ import Link from 'next/link';
 export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('');
     const [submitted, setSubmitted] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: Implement backend API call once available
-        console.log('Request password reset for:', email);
-        setSubmitted(true);
+        setLoading(true);
+        setError('');
+
+        try {
+            const res = await fetch(`/api/v1/auth/forgot-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email }),
+            });
+
+            if (!res.ok) {
+                // To prevent email enumeration, usually backends return 200 for everything, 
+                // but let's handle just in case an actual error returns.
+                const data = await res.json();
+                throw new Error(data.error || 'Failed to send reset link');
+            }
+            
+            setSubmitted(true);
+        } catch (err: any) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
     };
 
     if (submitted) {
@@ -59,10 +81,12 @@ export default function ForgotPasswordPage() {
 
                     <button
                         type="submit"
-                        className="flex w-full justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold leading-6 text-white shadow-sm hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                        disabled={loading}
+                        className="flex w-full justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold leading-6 text-white shadow-sm hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50"
                     >
-                        Send reset link
+                        {loading ? 'Sending...' : 'Send reset link'}
                     </button>
+                    {error && <p className="text-red-500 text-sm text-center">{error}</p>}
                 </form>
 
                 <p className="mt-10 text-center text-sm text-gray-500">

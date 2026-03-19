@@ -13,13 +13,14 @@ import (
 // AuthHandler binds HTTP endpoints to auth service.
 // Principle: handler does HTTP parsing/validation and calls service for logic.
 type AuthHandler struct {
-	cfg config.Config        // Config for cookie setup.
-	svc *service.AuthService // Business logic.
+	cfg     config.Config
+	svc     *service.AuthService
+	mailSvc service.MailService
 }
 
 // NewAuthHandler construcst AuthHandler.
-func NewAuthHandler(cfg config.Config, svc *service.AuthService) *AuthHandler {
-	return &AuthHandler{cfg: cfg, svc: svc}
+func NewAuthHandler(cfg config.Config, svc *service.AuthService, mailSvc service.MailService) *AuthHandler {
+	return &AuthHandler{cfg: cfg, svc: svc, mailSvc: mailSvc}
 }
 
 // RegisterRequest is the expected JSON body for register.
@@ -51,11 +52,14 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	res, err := h.svc.Register(c.Request.Context(), req.Email, req.Password) // Create user and tokens.
+	res, err := h.svc.Register(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
+
+	// Dispatch verification email smoothly
+	_ = h.svc.SendVerificationEmail(c.Request.Context(), res.UserID, req.Email, h.mailSvc)
 
 	h.setRefreshCookie(c, res.RefreshToken) // Put refresh token into httpOnly cookie.
 
@@ -140,21 +144,21 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		writeError(c, service.ErrUnauthorized)
 		return
 	}
-	role, _ := c.Get("role")      // Get role from JWT claims.
+	role, _ := c.Get("role") // Get role from JWT claims.
 
 	user, err := h.svc.GetUser(c.Request.Context(), userIDStr.(string))
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
-			"id": userIDStr, // Return user id.
-			"role":    role,   // Return role.
+			"id":   userIDStr, // Return user id.
+			"role": role,      // Return role.
 		})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id": user.ID,
+		"id":    user.ID,
 		"email": user.Email,
-		"role": user.Role,
+		"role":  user.Role,
 	})
 }
 
@@ -191,4 +195,57 @@ func (h *AuthHandler) clearRefreshCookie(c *gin.Context) {
 		false,
 		true,
 	)
+}
+
+// --- EMAIL FLOWS ---
+
+func (h *AuthHandler) ForgotPassword(c *gin.Context) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+
+	_ = h.svc.ForgotPassword(c.Request.Context(), req.Email, h.mailSvc)
+
+	c.JSON(http.StatusOK, gin.H{"message": "If that email is valid, a reset link was sent."})
+}
+
+func (h *AuthHandler) ResetPassword(c *gin.Context) {
+	var req struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+
+	err := h.svc.ResetPassword(c.Request.Context(), req.Token, req.Password)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired token"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "password reset successfully"})
+}
+
+func (h *AuthHandler) VerifyEmail(c *gin.Context) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+
+	err := h.svc.VerifyEmail(c.Request.Context(), req.Token)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired token"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "email verified successfully"})
 }

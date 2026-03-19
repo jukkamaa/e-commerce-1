@@ -33,7 +33,7 @@ export default async function ProductPage({ params }: { params: { id: string } }
         {/* Product Images */}
         <div className="aspect-square rounded-lg bg-gray-100 overflow-hidden">
           <img
-            src={product.images?.[0]?.url || '/placeholder.jpg'}
+            src={product.images?.[0]?.url || '/mockups/placeholder-product.webp'}
             alt={product.name}
             className="h-full w-full object-cover object-center"
           />
@@ -92,7 +92,7 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
     title: `${product.name} | MyStore`,
     description: product.description,
     openGraph: {
-      images: [product.images?.[0]?.url || ''],
+      images: [product.images?.[0]?.url || '/mockups/placeholder-product.webp'],
     },
   };
 }

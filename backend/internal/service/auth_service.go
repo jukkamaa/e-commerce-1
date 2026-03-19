@@ -2,12 +2,16 @@ package service
 
 import (
 	"context" // Context for DB calls.
-	"time"    // Token expiry durations.
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"time" // Token expiry durations.
 
 	"ecommerce/internal/config" // Config for JWT secrets.
 	"ecommerce/internal/domain" // Domain User type.
-	"ecommerce/internal/repo" // Repo interfaces/sentinels.
-	"ecommerce/internal/util" // Password hashing + token utils.
+	"ecommerce/internal/repo"   // Repo interfaces/sentinels.
+	"ecommerce/internal/util"   // Password hashing + token utils.
 
 	"github.com/golang-jwt/jwt/v5" // JWT creation & validation.
 )
@@ -257,5 +261,76 @@ func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (*Aut
 }
 
 func (s *AuthService) GetUser(ctx context.Context, id string) (*domain.User, error) {
-return s.users.GetByID(ctx, id)
+	return s.users.GetByID(ctx, id)
+}
+
+// --- EMAIL FLOWS ---
+
+// ForgotPassword generates a reset token and sends an email.
+func (s *AuthService) ForgotPassword(ctx context.Context, email string, mailService MailService) error {
+	user, err := s.users.GetByEmail(ctx, email)
+	if err != nil {
+		return nil
+	}
+
+	b := make([]byte, 32)
+	_, err = rand.Read(b)
+	if err != nil {
+		return err
+	}
+	rawToken := hex.EncodeToString(b)
+	hash := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(hash[:])
+	expiresAt := time.Now().Add(15 * time.Minute)
+
+	err = s.users.StorePasswordResetToken(ctx, user.ID, tokenHash, expiresAt)
+	if err != nil {
+		return err
+	}
+
+	return mailService.SendPasswordResetEmail(email, rawToken)
+}
+
+// ResetPassword valides token and sets new password.
+func (s *AuthService) ResetPassword(ctx context.Context, token, newPassword string) error {
+	hash := sha256.Sum256([]byte(token))
+	tokenHash := hex.EncodeToString(hash[:])
+	userID, err := s.users.GetUserIDByResetToken(ctx, tokenHash)
+	if err != nil {
+		return fmt.Errorf("invalid or expired token")
+	}
+
+	pwHash, err := util.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+
+	return s.users.UpdatePassword(ctx, userID, pwHash)
+}
+
+// SendVerificationEmail generates a verification token and sends an email.
+func (s *AuthService) SendVerificationEmail(ctx context.Context, userID, email string, mailService MailService) error {
+	b := make([]byte, 32)
+	_, err := rand.Read(b)
+	if err != nil {
+		return err
+	}
+	rawToken := hex.EncodeToString(b)
+	hash := sha256.Sum256([]byte(rawToken))
+	tokenHash := hex.EncodeToString(hash[:])
+
+	expiresAt := time.Now().Add(24 * time.Hour)
+	err = s.users.StoreEmailVerificationToken(ctx, userID, tokenHash, expiresAt)
+	if err != nil {
+		return err
+	}
+
+	return mailService.SendVerificationEmail(email, rawToken)
+}
+
+// VerifyEmail marks user as verified via token.
+func (s *AuthService) VerifyEmail(ctx context.Context, token string) error {
+	hash := sha256.Sum256([]byte(token))
+	tokenHash := hex.EncodeToString(hash[:])
+	return s.users.VerifyEmail(ctx, tokenHash)
 }

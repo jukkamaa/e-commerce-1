@@ -1,16 +1,19 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
-export default function ResetPasswordPage() {
+function ResetPasswordContent() {
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const [loading, setLoading] = useState(false);
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const token = searchParams?.get('token') || '';
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
 
@@ -19,13 +22,34 @@ export default function ResetPasswordPage() {
             return;
         }
 
-        // TODO: Implement backend API call once available (using token from URL)
-        console.log('Resetting password...');
-        setSuccess(true);
+        if (!token) {
+            setError('Invalid or missing reset token.');
+            return;
+        }
 
-        setTimeout(() => {
-            router.push('/login');
-        }, 3000);
+        setLoading(true);
+
+        try {
+            const res = await fetch(`/api/v1/auth/reset-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token, password }),
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.error || 'Failed to reset password');
+            }
+
+            setSuccess(true);
+            setTimeout(() => {
+                router.push('/login');
+            }, 3000);
+        } catch (err: any) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
     };
 
     if (success) {
@@ -77,12 +101,21 @@ export default function ResetPasswordPage() {
 
                     <button
                         type="submit"
-                        className="flex w-full justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold leading-6 text-white shadow-sm hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                        disabled={loading}
+                        className="flex w-full justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold leading-6 text-white shadow-sm hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50"
                     >
-                        Update password
+                        {loading ? 'Updating...' : 'Update password'}
                     </button>
                 </form>
             </div>
         </div>
+    );
+}
+
+export default function ResetPasswordPage() {
+    return (
+        <Suspense fallback={<div className="text-center mt-10">Loading...</div>}>
+            <ResetPasswordContent />
+        </Suspense>
     );
 }

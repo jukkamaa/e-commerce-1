@@ -59,7 +59,8 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 
 	// --- Handlers (Presentation Layer) ---
 	productHandler := handler.NewProductHandler(productService)
-	authHandler := handler.NewAuthHandler(cfg, authService)
+	mailService := service.NewMailService(cfg)
+	authHandler := handler.NewAuthHandler(cfg, authService, mailService)
 	googleHandler := handler.NewGoogleAuthHandler(cfg, oauthClient, oauthSvc)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 
@@ -93,6 +94,9 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 			auth.POST("/login", authHandler.Login)
 			auth.POST("/refresh", authHandler.Refresh) // Silent refresh
 			auth.POST("/logout", authHandler.Logout)
+			auth.POST("/forgot-password", authHandler.ForgotPassword)
+			auth.POST("/reset-password", authHandler.ResetPassword)
+			auth.POST("/verify-email", authHandler.VerifyEmail)
 		}
 
 		// --- Protected Routes Group ---

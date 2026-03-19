@@ -31,6 +31,10 @@ type Config struct {
 	GoogleClientSecret string // Client secret for Google OAuth.
 	GoogleRedirectURL  string // Redirect URL for Google OAuth callback.
 
+	SMTPHost string // SMTP Hostname
+	SMTPPort string // SMTP Port
+	SMTPFrom string // SMTP From email
+
 }
 
 // Load reads environment variables and returns Config with defaults.
@@ -60,6 +64,10 @@ func Load() Config {
 		GoogleClientID:     mustEnv("GOOGLE_OAUTH_CLIENT_ID"),     // Required Google OAuth Client ID.
 		GoogleClientSecret: mustEnv("GOOGLE_OAUTH_CLIENT_SECRET"), // Required Google OAuth Client Secret.
 		GoogleRedirectURL:  mustEnv("GOOGLE_OAUTH_REDIRECT_URL"),  // Required Google OAuth Redirect URL.
+
+		SMTPHost: getEnv("SMTP_HOST", "mailpit"),
+		SMTPPort: getEnv("SMTP_PORT", "1025"),
+		SMTPFrom: getEnv("SMTP_FROM", "noreply@example.com"),
 	}
 }
 

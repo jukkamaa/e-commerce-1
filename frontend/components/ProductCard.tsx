@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * ProductCard displays a summary of a single product.
  * It formats the price string and provides a link to the details page.
@@ -12,13 +14,12 @@ export default function ProductCard({ product }: { product: Product }) {
     currency: 'EUR',
   }).format(parseFloat(product.price));
 
-  // Determine the image source. Replace old extensions with .webp since we converted mockup images.
-  const rawUrl = product.images?.[0]?.url;
-  const imageUrl = rawUrl ? rawUrl.replace(/\.(png|jpe?g)$/i, '.webp') : undefined;
+  // Determine the image source. Fallback to placeholder if not provided.
+  const imageUrl = product.images?.[0]?.url;
   
   const imageSrc = imageUrl 
     ? (imageUrl.startsWith('http') || imageUrl.startsWith('/') ? imageUrl : `/mockups/${imageUrl}`)
-    : '/placeholder-product.webp';
+    : '/mockups/placeholder-product.webp';
 
   return (
     <div className="group relative border p-4 rounded-lg hover:shadow-lg transition-shadow bg-white">
@@ -28,6 +29,7 @@ export default function ProductCard({ product }: { product: Product }) {
           src={imageSrc}
           alt={product.name}
           className="h-full w-full object-cover object-center"
+          onError={(e) => { e.currentTarget.src = '/mockups/placeholder-product.webp'; }}
         />
       </div>
 
