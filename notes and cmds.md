@@ -40,3 +40,9 @@ docker compose logs api | grep "Redirecting to" | tail -n 1
 # Addtional install to the system:
 
 jq for unit testing purposes
+
+
+# Mailpit access
+```
+http://localhost:8025/
+```
