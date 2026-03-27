@@ -1,17 +1,30 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, useEffect, Suspense } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useState, useEffect, Suspense, useRef } from 'react';
 
 function SearchInput() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
+  const isInitialMount = useRef(true);
+  const searchParamsString = searchParams.toString();
 
   // Debounce-logiikka: Päivitetään URL vasta kun käyttäjä lopettaa kirjoittamisen
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
     const delayDebounceFn = setTimeout(() => {
-      const params = new URLSearchParams(searchParams.toString());
+      // Skip auto-navigation from non-catalog routes when query is empty.
+      if (!query && pathname !== '/products') {
+        return;
+      }
+
+      const params = new URLSearchParams(searchParamsString);
       if (query) {
         params.set('q', query);
       } else {
@@ -19,11 +32,13 @@ function SearchInput() {
       }
 
       // Ohjataan tuotesivulle hakutulosten kera
-      router.push(`/products?${params.toString()}`);
+      const nextQuery = params.toString();
+      const target = nextQuery ? `/products?${nextQuery}` : '/products';
+      router.push(target);
     }, 400); // 400ms viive
 
     return () => clearTimeout(delayDebounceFn);
-  }, [query]);
+  }, [query, router, pathname, searchParamsString]);
 
   return (
     <div className="relative w-full max-w-lg">

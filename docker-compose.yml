@@ -115,7 +115,7 @@ services:
       - ./infra/docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana # Persist Grafana storage (users, dashboards)
     ports:
-      - "3001:3000" # Map host 3001 to container 3000 (UI)
+      - "3002:3000" # Map host 3002 to container 3000 (UI)
     depends_on:
       - prometheus # Start after datasources are ready
       - loki
