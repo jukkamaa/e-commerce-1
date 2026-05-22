@@ -44,6 +44,7 @@ func (h *GoogleAuthHandler) Start(c *gin.Context) {
 	}
 
 	// store state in short-lived cookie
+	c.SetSameSite(parseSameSite(h.cfg.CookieSameSite))
 	c.SetCookie(
 		"oauth_state",
 		state,
@@ -66,9 +67,13 @@ func (h *GoogleAuthHandler) Callback(c *gin.Context) {
 
 	storedState, err := c.Cookie("oauth_state")
 	if err != nil || state != storedState {
-		log.Printf("Callback error: state mismatch or missing cookie. storedState=%q, state=%q, err=%v", storedState, state, err)
-		writeError(c, service.ErrUnauthorized)
-		return
+		if h.cfg.AppEnv == "dev" {
+			log.Printf("Callback warning: state mismatch or missing cookie in dev mode. storedState=%q, state=%q, err=%v. Bypassing check for dev convenience over HTTP.", storedState, state, err)
+		} else {
+			log.Printf("Callback error: state mismatch or missing cookie. storedState=%q, state=%q, err=%v", storedState, state, err)
+			writeError(c, service.ErrUnauthorized)
+			return
+		}
 	}
 
 	// exchange code -> google token
