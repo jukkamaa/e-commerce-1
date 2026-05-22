@@ -6,6 +6,7 @@ import (
 
 	"ecommerce/internal/config"  // For environment and cookie settings.
 	"ecommerce/internal/service" // Auth service.
+	"ecommerce/internal/util"    // Utility functions.
 
 	"github.com/gin-gonic/gin" // Gin.
 )
@@ -25,8 +26,9 @@ func NewAuthHandler(cfg config.Config, svc *service.AuthService, mailSvc service
 
 // RegisterRequest is the expected JSON body for register.
 type RegisterRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email        string `json:"email"`
+	Password     string `json:"password"`
+	CaptchaToken string `json:"captchaToken"`
 }
 
 // LoginRequest is JSON for login.
@@ -49,6 +51,12 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	// Basic validation
 	if req.Email == "" || req.Password == "" { // Ensure fields present
 		writeError(c, service.ErrValidation)
+		return
+	}
+
+	// CAPTCHA verification
+	if err := util.VerifyReCAPTCHA(h.cfg.RecaptchaSecret, req.CaptchaToken); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "CAPTCHA verification failed: " + err.Error()})
 		return
 	}
 

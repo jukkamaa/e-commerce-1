@@ -1,15 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import ReCAPTCHA from 'react-google-recaptcha';
 
 export default function RegisterPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+    const recaptchaRef = useRef<ReCAPTCHA>(null);
     const [error, setError] = useState('');
     const router = useRouter();
     const { checkUser } = useAuth(); // Retrieve checkUser from context
@@ -23,8 +26,13 @@ export default function RegisterPage() {
             return;
         }
 
+        if (!captchaToken) {
+            setError('Please complete the CAPTCHA verification.');
+            return;
+        }
+
         try {
-            const res = await api.post('/auth/register', { email, password });
+            const res = await api.post('/auth/register', { email, password, captchaToken });
             
             // Save the returned access token
             if (res.data?.access_token) {
@@ -39,6 +47,11 @@ export default function RegisterPage() {
             router.refresh();
         } catch (err: any) {
             setError(err.response?.data?.error || 'Registration failed. Please try again.');
+            // Reset reCAPTCHA on error so the user can try again
+            if (recaptchaRef.current) {
+                recaptchaRef.current.reset();
+            }
+            setCaptchaToken(null);
         }
     };
 
@@ -92,6 +105,14 @@ export default function RegisterPage() {
                                 className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
                             />
                         </div>
+                    </div>
+
+                    <div className="flex justify-center mt-4">
+                        <ReCAPTCHA
+                            ref={recaptchaRef}
+                            sitekey={process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || ""}
+                            onChange={(token) => setCaptchaToken(token)}
+                        />
                     </div>
 
                     <button

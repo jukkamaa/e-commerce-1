@@ -144,11 +144,18 @@ services:
       POSTGRES_PORT: 5432 # Override env file (which has 5433 for host) to use internal port
   
   frontend:
-    build: ./frontend # Build context from frontend folder
+    build: 
+      context: ./frontend # Build context from frontend folder
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT}
+        NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ${NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
     container_name: ecommerce-frontend
+    env_file:
+      - .env
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${API_PORT} # Config for client-side fetches
       INTERNAL_API_URL: http://api:8080 # Config for server-side fetches (Docker network)
+      NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ${NEXT_PUBLIC_RECAPTCHA_SITE_KEY}
     ports:
       - "${WEB_PORT}:3000" # Expose Frontend port
     depends_on:
