@@ -14,6 +14,7 @@ import (
 	"ecommerce/internal/util"   // Password hashing + token utils.
 
 	"github.com/golang-jwt/jwt/v5" // JWT creation & validation.
+	"github.com/google/uuid"
 )
 
 // AuthService implements register/login/refresh/logout.
@@ -161,13 +162,15 @@ func (s *AuthService) Logout(ctx context.Context, rawRefreshToken string) error 
 func (s *AuthService) newAccessJWT(userID string, role string) (string, error) {
 
 	now := time.Now() // Current time.
+	jti := uuid.New().String()
 
-	// JWT claims are like a "sealed envelope" that carries info (sub, exp, role)
+	// JWT claims are like a "sealed envelope" that carries info (sub, exp, role, jti)
 	claims := jwt.MapClaims{
 		"sub":  userID,
 		"role": role,                             // Custom claim for RBAC later.
 		"iat":  now.Unix(),                       // Issued at.
 		"exp":  now.Add(30 * time.Minute).Unix(), // Expires in 30 minutes.
+		"jti":  jti,                              // Unique identifier for revocation.
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims) // Create token using HS256 algorithm.
@@ -333,4 +336,37 @@ func (s *AuthService) VerifyEmail(ctx context.Context, token string) error {
 	hash := sha256.Sum256([]byte(token))
 	tokenHash := hex.EncodeToString(hash[:])
 	return s.users.VerifyEmail(ctx, tokenHash)
+}
+
+// BlacklistAccessToken parses a valid access token and adds its JTI to the revocation list.
+func (s *AuthService) BlacklistAccessToken(ctx context.Context, tokenStr string) error {
+	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
+		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+			return nil, jwt.ErrTokenSignatureInvalid
+		}
+		return []byte(s.cfg.JWTAccessSecret), nil
+	})
+	if err != nil || token == nil || !token.Valid {
+		// If signature is invalid or parsing fails, we don't blacklist.
+		return nil
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return nil
+	}
+
+	jti, _ := claims["jti"].(string)
+	expVal, _ := claims["exp"].(float64)
+	if jti == "" || expVal == 0 {
+		return nil
+	}
+
+	expiresAt := time.Unix(int64(expVal), 0)
+	if time.Now().After(expiresAt) {
+		// Token is already expired, no need to blacklist.
+		return nil
+	}
+
+	return s.tokens.BlacklistAccessToken(ctx, jti, expiresAt)
 }

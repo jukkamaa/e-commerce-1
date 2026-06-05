@@ -29,9 +29,25 @@ type Product struct {
 	CategoryID  *string        `json:"category_id,omitempty"` // Optional category reference.
 	Brand       *string        `json:"brand,omitempty"`       // Optional brand.
 	Attributes  map[string]any `json:"attributes"`            // Flexible attributes (jsonb in DB).
-	Images      []ProductImage `json:"images"`                // Array of image objects.
-	CreatedAt   time.Time      `json:"created_at"`            // Creation timestamp.
-	UpdatedAt   time.Time      `json:"updated_at"`            // Update timestamp.
+	
+	// Weight and dimensions in metric units (kilograms and centimeters)
+	WeightMetric *float64 `json:"weight_metric,omitempty"` // Weight in kilograms. Optional.
+	WidthMetric  *float64 `json:"width_metric,omitempty"`  // Width in centimeters. Optional.
+	HeightMetric *float64 `json:"height_metric,omitempty"` // Height in centimeters. Optional.
+	DepthMetric  *float64 `json:"depth_metric,omitempty"`  // Depth in centimeters. Optional.
+
+	// Weight and dimensions in imperial units (pounds and inches)
+	WeightImperial *float64 `json:"weight_imperial,omitempty"` // Weight in pounds. Optional.
+	WidthImperial  *float64 `json:"width_imperial,omitempty"`  // Width in inches. Optional.
+	HeightImperial *float64 `json:"height_imperial,omitempty"` // Height in inches. Optional.
+	DepthImperial  *float64 `json:"depth_imperial,omitempty"`  // Depth in inches. Optional.
+
+	// Average customer rating computed dynamically from reviews
+	AvgRating float64 `json:"avg_rating"` // Average customer rating (scale 1-5).
+
+	Images    []ProductImage `json:"images"`     // Array of image objects.
+	CreatedAt time.Time      `json:"created_at"` // Creation timestamp.
+	UpdatedAt time.Time      `json:"updated_at"` // Update timestamp.
 }
 
 // ProductFilter defines the available search and filter criteria.

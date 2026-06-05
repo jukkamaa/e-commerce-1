@@ -5,6 +5,7 @@ import (
 	"strings"  // Header parsing.
 
 	"ecommerce/internal/config" // JWT secret.
+	"ecommerce/internal/repo"
 
 	"github.com/gin-gonic/gin" // Gin middleware.
 	"github.com/golang-jwt/jwt/v5" // JWT parsing.
@@ -12,7 +13,7 @@ import (
 
 // JWTAuth validates Authorization: Bearer <token> header.
 // Principle: if valid, set user_id and role into request context.
-func JWTAuth(cfg config.Config) gin.HandlerFunc {
+func JWTAuth(cfg config.Config, tokenRepo *repo.TokenRepo) gin.HandlerFunc {
 
 	return func(c *gin.Context) {
 
@@ -55,6 +56,17 @@ func JWTAuth(cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token claims"})
 			c.Abort()
 			return
+		}
+
+		// Check if access token is blacklisted.
+		jti, _ := claims["jti"].(string)
+		if jti != "" {
+			blacklisted, err := tokenRepo.IsAccessTokenBlacklisted(c.Request.Context(), jti)
+			if err != nil || blacklisted {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "token has been revoked"})
+				c.Abort()
+				return
+			}
 		}
 
 		// Exract subject (user id).

@@ -24,6 +24,10 @@ function ProductSortContent() {
                 className="block w-full rounded-md border-gray-300 py-1.5 text-base focus:border-blue-500 focus:outline-none focus:ring-blue-500 sm:text-sm"
             >
                 <option value="newest">Newest Arrivals</option>
+                {/* Relevance sorting option (uses PostgreSQL Full-Text Search ts_rank) */}
+                <option value="relevance">Relevance</option>
+                {/* Customer Rating sorting option (uses PostgreSQL reviews average rating) */}
+                <option value="rating">Customer Rating</option>
                 <option value="price_asc">Price: Low to High</option>
                 <option value="price_desc">Price: High to Low</option>
             </select>

@@ -42,6 +42,12 @@ export default function ProductCard({ product }: { product: Product }) {
             </Link>
           </h3>
           <p className="mt-1 text-sm text-gray-500">{product.brand}</p>
+          {/* Render average customer rating score if reviews are present */}
+          {product.avg_rating > 0 && (
+            <div className="mt-1 flex items-center text-sm text-amber-500 font-medium">
+              <span>★ {product.avg_rating.toFixed(1)}</span>
+            </div>
+          )}
         </div>
         <p className="text-sm font-medium text-gray-900">{formattedPrice}</p>
       </div>
