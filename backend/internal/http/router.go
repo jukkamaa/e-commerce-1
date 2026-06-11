@@ -77,6 +77,8 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 		products := v1.Group("/products")
 		{
 			products.GET("", productHandler.List)        // List with filtering.
+			products.GET("/brands", productHandler.ListBrands)
+			products.GET("/suggestions", productHandler.GetSuggestions)
 			products.GET("/:id", productHandler.GetByID) // Product details.
 		}
 		// v1.GET("/categories", productHandler.ListCategories) // Planned for navigation.

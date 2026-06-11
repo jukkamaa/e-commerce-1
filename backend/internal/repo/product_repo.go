@@ -86,6 +86,20 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 		argID++
 	}
 
+	// Filter by brand
+	if filter.Brand != "" {
+		query += fmt.Sprintf(" AND p.brand = $%d", argID)
+		args = append(args, filter.Brand)
+		argID++
+	}
+
+	// Filter by minimum customer rating
+	if filter.MinRating > 0 {
+		query += fmt.Sprintf(" AND COALESCE((SELECT AVG(rating) FROM reviews WHERE product_id = p.id AND is_hidden = false), 0.0) >= $%d", argID)
+		args = append(args, filter.MinRating)
+		argID++
+	}
+
 	// Sort order based on user criteria
 	switch filter.Sort {
 	case "price_asc":
@@ -182,4 +196,53 @@ func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, 
 	}
 
 	return &p, nil
+}
+
+// ListBrands returns a list of all distinct product brands in alphabetical order.
+func (r *ProductRepo) ListBrands(ctx context.Context) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT brand 
+		FROM products 
+		WHERE brand IS NOT NULL AND brand != '' 
+		ORDER BY brand ASC
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("repo query failed: %w", err)
+	}
+	defer rows.Close()
+
+	var brands []string
+	for rows.Next() {
+		var brand string
+		if err := rows.Scan(&brand); err != nil {
+			return nil, fmt.Errorf("repo scan failed: %w", err)
+		}
+		brands = append(brands, brand)
+	}
+	return brands, rows.Err()
+}
+
+// GetSuggestions returns up to 5 matching product/brand names that match the query prefix.
+func (r *ProductRepo) GetSuggestions(ctx context.Context, prefix string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT DISTINCT name 
+		FROM products 
+		WHERE name ILIKE $1 OR brand ILIKE $1
+		ORDER BY name ASC 
+		LIMIT 5
+	`, "%"+prefix+"%")
+	if err != nil {
+		return nil, fmt.Errorf("repo query failed: %w", err)
+	}
+	defer rows.Close()
+
+	var suggestions []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("repo scan failed: %w", err)
+		}
+		suggestions = append(suggestions, name)
+	}
+	return suggestions, rows.Err()
 }

@@ -10,16 +10,18 @@ import (
 type ProductRepository interface {
 	List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) // List products.
 	GetByID(ctx context.Context, id string) (*domain.Product, error)                 // Get one product.
+	ListBrands(ctx context.Context) ([]string, error)                                // List all product brands.
+	GetSuggestions(ctx context.Context, prefix string) ([]string, error)            // Get search autocomplete suggestions.
 }
 
 // ProductService implements product-related use-cases.
 // Principle: service orchestrates validation/business rules, then calls repo.
 type ProductService struct {
-	repo ProductRepository // Interface depedency to data layer.
+	repo ProductRepository // Interface dependency to data layer.
 }
 
 // NewProductService creates a new ProductService.
-// Principle: inject dependecies at startup.
+// Principle: inject dependencies at startup.
 func NewProductService(repo ProductRepository) *ProductService {
 	return &ProductService{repo: repo} // Store repo in service.
 }
@@ -35,4 +37,14 @@ func (s *ProductService) List(ctx context.Context, filter domain.ProductFilter) 
 // Principles: this is where you add rules (e.g permission checks).
 func (s *ProductService) GetByID(ctx context.Context, id string) (*domain.Product, error) {
 	return s.repo.GetByID(ctx, id) // Forward call to repo.
+}
+
+// ListBrands returns a list of distinct product brands.
+func (s *ProductService) ListBrands(ctx context.Context) ([]string, error) {
+	return s.repo.ListBrands(ctx)
+}
+
+// GetSuggestions returns autocomplete search suggestions.
+func (s *ProductService) GetSuggestions(ctx context.Context, prefix string) ([]string, error) {
+	return s.repo.GetSuggestions(ctx, prefix)
 }
