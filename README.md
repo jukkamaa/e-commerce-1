@@ -289,6 +289,7 @@ Ensure you have the following installed on your host system:
 The project loads configurations from a `.env` file located in the root directory. A template has been configured with local development defaults:
 * Host database port mapping: `5433` (to prevent conflicts with any local PostgreSQL instances on port `5432`).
 * External reCAPTCHA keys (configured for standard localhost testing).
+* **Local Wildcard DNS (nip.io):** To test features like Google OAuth on a local network or multiple devices, a valid domain name is required (Google OAuth redirect URIs do not support bare local IP addresses). The configuration uses `<IP>.nip.io` (e.g., `192.168.1.12.nip.io`) which automatically maps to your local IP address. This allows seamless OAuth callbacks and mobile testing on the same Wi-Fi without manual `/etc/hosts` changes.
 
 ### 3. Running the Stack
 Launch the application and its sidecars directly using Docker Compose:
