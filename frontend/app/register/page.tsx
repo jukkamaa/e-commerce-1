@@ -95,6 +95,13 @@ export default function RegisterPage() {
                                 className="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
                             />
                         </div>
+                        <p className="mt-2 text-xs text-gray-500">
+                            Password must contain:
+                            <span className="block mt-1">• 8–128 characters</span>
+                            <span className="block">• At least one uppercase & one lowercase letter</span>
+                            <span className="block">• At least one number</span>
+                            <span className="block">• At least one symbol/special character (e.g., !, @, #, $, %)</span>
+                        </p>
                     </div>
 
                     <div>
