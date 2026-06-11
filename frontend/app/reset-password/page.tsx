@@ -38,7 +38,11 @@ function ResetPasswordContent() {
 
             if (!res.ok) {
                 const data = await res.json();
-                throw new Error(data.error || 'Failed to reset password');
+                const errorData = data.error;
+                const errorMsg = typeof errorData === 'object' && errorData !== null
+                    ? (errorData.message || 'Failed to reset password')
+                    : (errorData || 'Failed to reset password');
+                throw new Error(errorMsg);
             }
 
             setSuccess(true);

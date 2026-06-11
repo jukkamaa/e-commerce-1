@@ -45,6 +45,8 @@ export interface Product {
 export interface User {
     id: string;
     email: string;
-    first_name: string;
-    last_name: string;
+    role: string;
+    totp_enabled?: boolean;
+    first_name?: string;
+    last_name?: string;
 }

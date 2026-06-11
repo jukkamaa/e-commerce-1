@@ -92,6 +92,7 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 			// Traditional Email/Password Auth
 			auth.POST("/register", authHandler.Register)
 			auth.POST("/login", authHandler.Login)
+			auth.POST("/mfa/verify", authHandler.MFAVerify)
 			auth.POST("/refresh", authHandler.Refresh) // Silent refresh
 			auth.POST("/logout", authHandler.Logout)
 			auth.POST("/forgot-password", authHandler.ForgotPassword)
@@ -104,6 +105,9 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 		protected.Use(middleware.JWTAuth(cfg, tokenRepo)) // Guards all routes in this group.
 		{
 			protected.GET("/me", authHandler.Me) // Fetch current user profile.
+			protected.POST("/users/2fa/setup", authHandler.Setup2FA)
+			protected.POST("/users/2fa/verify", authHandler.Verify2FA)
+			protected.POST("/users/2fa/disable", authHandler.Disable2FA)
 		}
 	}
 

@@ -25,7 +25,11 @@ export default function ForgotPasswordPage() {
                 // To prevent email enumeration, usually backends return 200 for everything, 
                 // but let's handle just in case an actual error returns.
                 const data = await res.json();
-                throw new Error(data.error || 'Failed to send reset link');
+                const errorData = data.error;
+                const errorMsg = typeof errorData === 'object' && errorData !== null
+                    ? (errorData.message || 'Failed to send reset link')
+                    : (errorData || 'Failed to send reset link');
+                throw new Error(errorMsg);
             }
             
             setSubmitted(true);

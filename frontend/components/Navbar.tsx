@@ -80,13 +80,18 @@ export default function Navbar() {
                             <span className="text-sm text-gray-400">...</span>
                         ) : user ? (
                             // Show user greeting and logout button if authenticated
-                            <div className="flex items-center space-x-4">
-                                <span className="text-sm font-medium text-gray-700">
+                            <div className="flex items-center space-x-3">
+                                <Link href="/account" className="text-sm font-medium text-gray-755 hover:text-blue-650 transition-colors">
                                     Hi, {user.email ? user.email.split('@')[0] : 'User'}
-                                </span>
+                                </Link>
+                                <span className="text-gray-300 text-xs">|</span>
+                                <Link href="/account" className="text-sm font-medium text-gray-500 hover:text-blue-600 transition-colors">
+                                    Account
+                                </Link>
+                                <span className="text-gray-300 text-xs">|</span>
                                 <button
                                     onClick={handleLogout}
-                                    className="text-sm font-medium text-red-600 hover:text-red-500"
+                                    className="text-sm font-medium text-red-600 hover:text-red-500 cursor-pointer"
                                 >
                                     Logout
                                 </button>

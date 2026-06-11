@@ -46,3 +46,16 @@ jq for unit testing purposes
 ```
 http://localhost:8025/
 ```
+
+# Test access
+Running test manually in the container:
+```
+docker compose exec api go test -v ./...
+```
+
+Running test in host:
+(POSTGRES_PORT must be set to 5433 to avoid conflict with the container's Postgres)
+```
+cd backend
+POSTGRES_PORT=5433 go test -v ./...
+```
