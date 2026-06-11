@@ -1,3 +1,5 @@
+// Package middleware defines custom HTTP server middlewares to intercepts and decorate HTTP requests
+// with tracing, logging, metrics, CORS, and authentication details.
 package middleware
 
 import (
@@ -5,8 +7,11 @@ import (
 	"github.com/google/uuid"   // Generates UUIDs for request IDs.
 )
 
-// RequestID ensures every request has a unique correlation ID.
-// Principle: helps trace a single request through logs/metrics/traces.
+// RequestID returns a Gin HandlerFunc that ensures every incoming HTTP request is assigned a unique correlation ID.
+// It checks the request headers for an existing `X-Request-Id` (propagated from proxy/gateway). If absent,
+// it generates a new cryptographically random UUID v4. The request ID is then written to the response headers
+// (`X-Request-Id`) and stored inside the Gin request context (`request_id`) so logging and tracing tools can use it.
+// Principle: Emitting unique request IDs allows tracing single logical actions across multi-tiered application services.
 func RequestID() gin.HandlerFunc {
 
 	return func(c *gin.Context) { // Gin calls this function for each request.

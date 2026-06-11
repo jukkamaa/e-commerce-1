@@ -1,51 +1,51 @@
 /**
- * This file stores authentication state in memory.
- * When the page reloads, this state is lost.
- * That is intentional and secure.
+ * This file implements an in-memory authentication state store.
+ * Storing sensitive JWT tokens in standard JavaScript memory variables (rather than localStorage)
+ * protects them against Cross-Site Scripting (XSS) extraction attacks.
+ * State is lost on page reload, which triggers a background `/refresh` request.
+ * Principle: Restrict key storage to memory to decrease the token leakage surface.
  */
 
+// User models basic profile parameters used in client state.
 export type User = {
-    id: string;
-    role: string;
-    email: string;
+    id: string;    // User UUID.
+    role: string;  // User access role.
+    email: string; // User email.
 };
 
 let accessToken: string | null = null;
 let currentUser: User | null = null;
 
 /**
- * Sace access token in memory.
- * This is safe because:
- * - JS memory cannot be accessed by other sites.
- * - token disappears on refresh
+ * setAccessToken stores the raw JWT access token inside client memory.
  */
 export function setAccessToken(token: string) {
     accessToken = token;
 }
 
 /**
- * Get access token (used by API client)
+ * getAccessToken retrieves the current JWT access token for Axios headers.
  */
 export function getAccessToken() {
     return accessToken;
 }
 
 /**
- * Save logged-in user info
+ * setCurrentUser stores the authenticated user profile object inside memory.
  */
 export function setCurrentUser(user: User) {
     currentUser = user;
 }
 
 /**
- * Get logged-in user info
+ * getCurrentUser retrieves the currently stored user profile parameters.
  */
 export function getCurrentUser() {
     return currentUser;
 }
 
 /**
- * Clear auth state (logout or error)
+ * clearAuth purges all authentication state. Triggered on user logout or session timeout.
  */
 export function clearAuth() {
     accessToken = null;

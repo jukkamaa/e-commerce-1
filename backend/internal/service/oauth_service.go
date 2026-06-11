@@ -1,3 +1,5 @@
+// Package service contains core business logic layer handlers. It orchestrates database
+// repository operations, credential hashing, JWT payload generation, and encryption operations.
 package service
 
 import (
@@ -6,19 +8,15 @@ import (
 	"ecommerce/internal/repo"
 )
 
-/*
-OAuthService handles business logic for OAuth logins.
-It converts external identity into a local user session.
-*/
+// OAuthService coordinates business logic operations related to federated authentication.
+// It maps external identity payloads (e.g. Google Sub identity) to local user accounts.
 type OAuthService struct {
-	users   *repo.UserRepo
-	oauth   *repo.OAuthAccountRepo
-	tokens  *TokenService // reuse existing token issuing logic
+	users   *repo.UserRepo        // Injected repository for user accounts.
+	oauth   *repo.OAuthAccountRepo // Injected repository for external identity mapping profiles.
+	tokens  *TokenService         // Injected TokenService helper to generate JWT sessions.
 }
 
-/*
-NewOAuthService wires dependencies.
-*/
+// NewOAuthService constructs and returns a new OAuthService instance with injected dependencies.
 func NewOAuthService(
 	users *repo.UserRepo,
 	oauth *repo.OAuthAccountRepo,
@@ -27,12 +25,12 @@ func NewOAuthService(
 	return &OAuthService{users: users, oauth: oauth, tokens: tokens}
 }
 
-/*
-LoginWithGoogle performs "login or register" flow:
-1) If google account already linked -> login
-2) Else if email exists -> link google to existing user.
-3) Else -> create new user + link
-*/
+// LoginWithGoogle implements the "login or register" federated authorization flow.
+// 1. It checks if the Google ID is already linked to an existing account. If so, it issues a session token immediately.
+// 2. If the Google ID is not linked, it checks if a local user exists with the same email.
+//    If found, it links the Google ID to the existing local user and issues a session.
+// 3. If no matching email is found, it creates a new user record with a null password,
+//    links the Google ID to this new account, and issues the session tokens.
 func (s *OAuthService) LoginWithGoogle(
 	ctx context.Context,
 	googleID string,
@@ -50,7 +48,7 @@ func (s *OAuthService) LoginWithGoogle(
 		return s.tokens.Issue(ctx, user.ID, user.Role)
 	}
 
-	// 2) Email exists? -> lin
+	// 2) Email exists? -> link google to existing user
 	user, err := s.users.GetByEmail(ctx, email)
 	if err == nil {
 		if err := s.oauth.Create(ctx, user.ID, "google", googleID); err != nil {
@@ -59,7 +57,7 @@ func (s *OAuthService) LoginWithGoogle(
 		return s.tokens.Issue(ctx, user.ID, user.Role)
 	}
 
-	// 3) New user
+	// 3) New user registration via Google OAuth
 	userID, err = s.users.Create(ctx, email, nil, "user")
 	if err != nil {
 		return nil, err

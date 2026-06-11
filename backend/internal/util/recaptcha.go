@@ -1,3 +1,5 @@
+// Package util contains helper functions and shared utilities for password hashing,
+// cryptographic token generation, TOTP MFA, field validation, and reCAPTCHA checks.
 package util
 
 import (
@@ -9,21 +11,21 @@ import (
 	"time"
 )
 
-// ReCAPTCHAResponse represents the JSON response from Google's reCAPTCHA verification API.
+// ReCAPTCHAResponse represents the JSON response returned by Google's siteverify API.
 type ReCAPTCHAResponse struct {
-	Success     bool     `json:"success"`
-	ChallengeTS string   `json:"challenge_ts"`
-	Hostname    string   `json:"hostname"`
-	ErrorCodes  []string `json:"error-codes"`
+	Success     bool     `json:"success"`      // Whether the user's captcha token is valid.
+	ChallengeTS string   `json:"challenge_ts"` // Timestamp of the challenge load.
+	Hostname    string   `json:"hostname"`     // Hostname of the site where the reCAPTCHA was solved.
+	ErrorCodes  []string `json:"error-codes"`  // Optional list of error codes if verification failed.
 }
 
-// VerifyReCAPTCHA calls the Google reCAPTCHA API to verify the token.
-// Secret is the RECAPTCHA_SECRET from the environment.
-// Token is the client-side reCAPTCHA response token.
+// VerifyReCAPTCHA verifies the client-side reCAPTCHA response token against Google's API.
+// It sends a POST request formatted as `application/x-www-form-urlencoded` containing the token and secret key.
+// If secret is blank, it logs a warning and skips check (to simplify local development setup without internet access).
+// Principle: Multi-factor bot detection prevents automated registration/crawling spam attacks.
 func VerifyReCAPTCHA(secret, token string) error {
 	if secret == "" {
-		// If no secret is configured, we might bypass for local dev, or fail strictly.
-		// For this project, we assume it's mandatory if enabled, but we can allow empty in dev.
+		// If no secret is configured, bypass for local dev to prevent blocking.
 		fmt.Println("Warning: RECAPTCHA_SECRET is not set, skipping verification")
 		return nil
 	}

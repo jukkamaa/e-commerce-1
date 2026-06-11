@@ -1,3 +1,5 @@
+// Package util contains helper functions and shared utilities for password hashing,
+// cryptographic token generation, TOTP MFA, field validation, and reCAPTCHA checks.
 package util
 
 import (
@@ -9,7 +11,9 @@ import (
 	"io"
 )
 
-// Encrypt encrypts plain text using AES-GCM with a 32-byte key.
+// Encrypt encrypts standard plainText using AES-GCM (Galois/Counter Mode) authenticated symmetric encryption with a 256-bit (32-byte) key.
+// It generates a secure random nonce, prepends it to the encrypted byte output, and formats the result as a Base64 string.
+// Principle: GCM provides both confidentiality and integrity verification (authenticated encryption).
 func Encrypt(plainText string, key []byte) (string, error) {
 	if len(key) != 32 {
 		return "", errors.New("key must be exactly 32 bytes")
@@ -34,7 +38,8 @@ func Encrypt(plainText string, key []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(cipherText), nil
 }
 
-// Decrypt decrypts AES-GCM encrypted base64 string using a 32-byte key.
+// Decrypt decrypts a Base64 encoded ciphertext using AES-GCM decryption with a 256-bit (32-byte) key.
+// It extracts the nonce value prefixed to the start of the decoded byte slice to open the cipher text.
 func Decrypt(cryptoText string, key []byte) (string, error) {
 	if len(key) != 32 {
 		return "", errors.New("key must be exactly 32 bytes")

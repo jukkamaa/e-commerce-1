@@ -1,3 +1,5 @@
+// Package repo implements the data access layer, executing raw SQL queries
+// against PostgreSQL using the pgx connection pool.
 package repo
 
 import (
@@ -6,7 +8,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// IsUniqueViolation return true if error is Postgres unique constraint violation (SQLSTATE 23505).
+// IsUniqueViolation checks if the given error is a PostgreSQL unique constraint violation.
+// It uses `errors.As` to inspect the underlying driver error and checks if the SQLSTATE matches "23505".
+// This code is commonly used to detect duplicate emails or username key conflicts during registration.
 func IsUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {

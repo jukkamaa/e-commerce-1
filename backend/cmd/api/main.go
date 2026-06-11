@@ -1,3 +1,6 @@
+// Package main is the entry point for the e-commerce B2C API server.
+// It handles initialization of configuration, database connections, OpenTelemetry tracing,
+// router configuration, HTTP server startup, and graceful shutdown handling.
 package main
 
 import (
@@ -15,7 +18,11 @@ import (
 	"ecommerce/internal/observability" // Tracing setup.
 )
 
-// Principle: Load config -> connect dependencies (DB) -> build router -> start server -> graceful shutdown.
+// main is the application entry point.
+// It initializes configuration, sets up PostgreSQL database connection pools,
+// sets up OpenTelemetry tracing with Tempo, configures routes and middleware,
+// and starts the HTTP server on the configured port. It blocks until a SIGINT
+// or SIGTERM signal is received, triggering a graceful shutdown with a 5-second timeout.
 func main() {
 
 	cfg := config.Load() // Load configuration from environment variables into a strongly-typed struct.

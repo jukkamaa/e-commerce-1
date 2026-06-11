@@ -1,3 +1,5 @@
+// Package repo implements the data access layer, executing raw SQL queries
+// against PostgreSQL using the pgx connection pool.
 package repo
 
 import (
@@ -7,46 +9,42 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// CategoryRepo database connection on the pool
+// CategoryRepo manages database operations for product categories inside the `categories` table.
 type CategoryRepo struct {
-	pool *pgxpool.Pool
+	pool *pgxpool.Pool // Shared PostgreSQL connection pool.
 }
 
+// NewCategoryRepo acts as a constructor function to instantiate a CategoryRepo with its pool dependency.
 func NewCategoryRepo(pool *pgxpool.Pool) *CategoryRepo {
 	return &CategoryRepo{pool: pool}
 }
 
+// List retrieves all categories from PostgreSQL ordered alphabetically by their name.
+// It maps database rows to a slice of domain.Category structures.
 func (r *CategoryRepo) List(ctx context.Context) ([]domain.Category, error) {
 
-	// Prepping SQL query and executing it.
+	// Executing the query to retrieve all categories.
 	rows, err := r.pool.Query(ctx, "SELECT id, name, parent_id FROM categories ORDER BY name ASC")
-
-	// If there is any errors executing query
 	if err != nil {
 		return nil, err
 	}
-
-	// Closing connection when function is done.
 	defer rows.Close()
 
-	// Creating empty list for categories
+	// Initializing an empty slice for categories.
 	categories := []domain.Category{}
 
-	// Looping every row
+	// Iterating over query result set rows.
 	for rows.Next() {
-
-		// Temporary object.
 		var c domain.Category
 
-		// Reading columns values to the object fields.
+		// Reading column values into the category structure fields.
 		if err := rows.Scan(&c.ID, &c.Name, &c.ParentID); err != nil {
-			return nil, err // return error if any
+			return nil, err
 		}
 
-		// Adding to the category list.
+		// Appending record to list.
 		categories = append(categories, c)
 	}
 
-	// Returning category list or errors
 	return categories, rows.Err()
 }

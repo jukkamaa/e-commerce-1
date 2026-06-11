@@ -1,3 +1,5 @@
+// Package observability handles system telemetry, including initializing and configuring
+// OpenTelemetry (OTel) tracer providers to export tracing data to collectors like Grafana Tempo.
 package observability
 
 import (
@@ -12,8 +14,12 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.24.0"
 )
 
-// InitTracer initializes the OpenTelemetry tracer provider.
-// Principle: Configure the exporter (Tempo) and resource (Service Name) globally.
+// InitTracer configures and initializes the OpenTelemetry (OTel) TracerProvider.
+// It sets up:
+// 1. An OTLP HTTP trace exporter pointing to the collectorURL (e.g. Tempo collector) over an insecure connection.
+// 2. An OTel Resource mapping metadata attributes, specifically setting the Service Name.
+// 3. A TracerProvider using batch span processors to optimize network request scheduling.
+// 4. Global runtime parameters (Tracer Provider and W3C TraceContext propagators) to allow automated telemetry tracing.
 func InitTracer(ctx context.Context, serviceName string, collectorURL string) (*sdktrace.TracerProvider, error) {
 	// 1. Create OTLP Exporter (HTTP)
 	// Tempo is listening on port 4318 for HTTP.

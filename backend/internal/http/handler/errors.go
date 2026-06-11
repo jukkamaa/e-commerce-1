@@ -1,3 +1,5 @@
+// Package handler defines HTTP presentation layer logic for handling requests, binding data,
+// and returning standardized responses for various APIs like catalog, authentication, and OAuth.
 package handler
 
 import (
@@ -15,7 +17,15 @@ type apiError struct {
     Message string `json:"message"` // A human-readable description of the error.
 }
 
-// writeError maps internal service errors to appropriate HTTP status codes and public error messages.
+// writeError evaluates the given internal service/business-layer error,
+// maps it to the corresponding HTTP status code and a standardized apiError envelope,
+// and serializes the result as JSON back to the client.
+// It maps:
+// - service.ErrValidation -> HTTP 400 Bad Request
+// - service.ErrEmailAlreadyExists -> HTTP 409 Conflict
+// - service.ErrInvalidCredentials -> HTTP 401 Unauthorized
+// - service.ErrUnauthorized -> HTTP 401 Unauthorized
+// - default -> HTTP 500 Internal Server Error (to hide database or server internals)
 func writeError(c *gin.Context, err error) {
 
     // Default to 500 Internal Server Error to avoid leaking sensitive system details.

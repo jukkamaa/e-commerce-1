@@ -1,3 +1,5 @@
+// Package handler defines HTTP presentation layer logic for handling requests, binding data,
+// and returning standardized responses for various APIs like catalog, authentication, and OAuth.
 package handler
 
 import (
@@ -12,34 +14,38 @@ import (
 	"github.com/gin-gonic/gin" // Gin.
 )
 
-// AuthHandler binds HTTP endpoints to auth service.
-// Principle: handler does HTTP parsing/validation and calls service for logic.
+// AuthHandler maps incoming HTTP authentication-related requests (such as register,
+// login, refresh, logout, password resets, email verification, and 2FA configuration)
+// to the underlying AuthService and MailService interfaces.
+// Principle: Present and validate inputs at the HTTP boundary, delegating core business logic to the service layer.
 type AuthHandler struct {
-	cfg     config.Config
-	svc     *service.AuthService
-	mailSvc service.MailService
+	cfg     config.Config       // Injected runtime application configuration parameters.
+	svc     *service.AuthService // Injected authentication business logic service.
+	mailSvc service.MailService // Injected mailing service client to dispatch verification/reset emails.
 }
 
-// NewAuthHandler construcst AuthHandler.
+// NewAuthHandler acts as a constructor function to initialize a new AuthHandler with its configuration and service dependencies.
 func NewAuthHandler(cfg config.Config, svc *service.AuthService, mailSvc service.MailService) *AuthHandler {
 	return &AuthHandler{cfg: cfg, svc: svc, mailSvc: mailSvc}
 }
 
-// RegisterRequest is the expected JSON body for register.
+// RegisterRequest holds the expected JSON payload for a user registration endpoint request.
 type RegisterRequest struct {
-	Email        string `json:"email"`
-	Password     string `json:"password"`
-	CaptchaToken string `json:"captchaToken"`
+	Email        string `json:"email"`        // User's email address.
+	Password     string `json:"password"`     // User's chosen plain-text password.
+	CaptchaToken string `json:"captchaToken"` // Frontend Google reCAPTCHA v3 response token for spam protection.
 }
 
-// LoginRequest is JSON for login.
+// LoginRequest holds the expected JSON payload for traditional email/password user authentication.
 type LoginRequest struct {
-	Email    string `json:"email"`    // Email.
-	Password string `json:"password"` // Password.
+	Email    string `json:"email"`    // Registered email address.
+	Password string `json:"password"` // User's plain-text password.
 }
 
-// Register handles POST /auth/register
-// Principle: parse JSON, call service, set refresh cookie, return access token.
+// Register handles POST `/api/v1/auth/register`.
+// It parses the JSON input body, validates parameters, verifies Google reCAPTCHA v3 anti-bot token,
+// invokes AuthService.Register, asynchronously schedules a verification email, sets the Secure/HttpOnly
+// refresh token cookie, and returns the authentication result (access token and identity parameters).
 func (h *AuthHandler) Register(c *gin.Context) {
 
 	var req RegisterRequest // Create request struct.
@@ -81,7 +87,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 }
 
-// Login handles POST /auth/login.
+// Login handles POST `/api/v1/auth/login`.
+// It parses the JSON request body, validates user inputs, and delegates authentication to AuthService.Login.
+// - If Multi-Factor Authentication (MFA/2FA) is active on the account, it yields an MFA_PENDING status along with
+//   a transient verification ticket.
+// - If MFA is disabled, it writes a secure HTTP cookie containing the refresh token and returns the initial JSON access token.
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -117,8 +127,11 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	})
 }
 
-// Refresh handles POST /auth/refresh.
-// Principle: read refresh cookie, rotate token, return new access token.
+// Refresh handles POST `/api/v1/auth/refresh`.
+// It extracts the HttpOnly "refresh_token" cookie from the request headers, invokes AuthService.Refresh
+// to validate client session validity and perform refresh token rotation, issues a replacement refresh token cookie,
+// and returns the newly generated short-lived JSON access token.
+// Principle: Rotating refresh tokens limits the replay-attack window for stolen cookies.
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	refreshToken, err := c.Cookie("refresh_token") // Read httpOnly cookie.
 	if err != nil || refreshToken == "" {
@@ -141,8 +154,10 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	})
 }
 
-// Logout handles POST /auth/logout.
-// Principle: revoke refresh token in DB and clear cookie.
+// Logout handles POST `/api/v1/auth/logout`.
+// It attempts to extract the client's current refresh token cookie and access token auth header.
+// It revokes the refresh token in the database, blacklists the active access token until its expiration date,
+// and instructs the client browser to delete the "refresh_token" cookie immediately.
 func (h *AuthHandler) Logout(c *gin.Context) {
 	refreshToken, _ := c.Cookie("refresh_token") // Try reading cookie (may be missing).
 	if refreshToken != "" {                      // If present...
@@ -162,8 +177,9 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "logged out"})
 }
 
-// Me handles GET /me (protected).
-// Principle: reads user_id from JWT middleware context.
+// Me handles GET `/api/v1/me`.
+// This is a protected endpoint that parses user identity parameters set by JWTAuth middleware.
+// It queries the database to return user profile configurations (e.g. email, role, and MFA state).
 func (h *AuthHandler) Me(c *gin.Context) {
 	userIDStr, ok := c.Get("user_id") // Get user id set by JWT middleware.
 	if !ok {
@@ -189,8 +205,8 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	})
 }
 
-// setRefreshCookie stores refresh token in an httpOnly cookie.
-// Principle: httpOnly cookies can't be read by JS, reducing XSS risk.
+// setRefreshCookie stores the refresh token string within an HTTP-only response cookie.
+// Principle: Encapsulating cookie parameters inside a private handler method for registration flows.
 func (h *AuthHandler) setRefreshCookie(c *gin.Context, token string) {
 	isSecure := false           // In dev we usually run http, not https.
 	if h.cfg.AppEnv == "prod" { // In production you should use HTTPS.
@@ -211,7 +227,7 @@ func (h *AuthHandler) setRefreshCookie(c *gin.Context, token string) {
 	)
 }
 
-// clearRefreshCookie deletes refresh cookie in browser.
+// clearRefreshCookie sets a negative cookie max-age to delete the "refresh_token" cookie.
 func (h *AuthHandler) clearRefreshCookie(c *gin.Context) {
 	c.SetCookie(
 		"refresh_token",
@@ -224,8 +240,10 @@ func (h *AuthHandler) clearRefreshCookie(c *gin.Context) {
 	)
 }
 
-// --- EMAIL FLOWS ---
-
+// ForgotPassword handles POST `/api/v1/auth/forgot-password`.
+// It reads the user email, generates a cryptographically random password-reset token with a 15-minute validity window,
+// saves the token details inside the database, and dispatches a password recovery hyperlink using MailService.
+// Principle: Standardize the API response to avoid user enumeration vulnerability disclosures.
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	var req struct {
 		Email string `json:"email"`
@@ -240,6 +258,10 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "If that email is valid, a reset link was sent."})
 }
 
+// ResetPassword handles POST `/api/v1/auth/reset-password`.
+// It verifies the token sent in the payload. If the token is valid, active, and has not expired,
+// it validates the password complexity strength requirements, hashes the new password using bcrypt,
+// and saves the updated credentials to PostgreSQL, disabling the consumed reset token.
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	var req struct {
 		Token    string `json:"token"`
@@ -259,6 +281,9 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "password reset successfully"})
 }
 
+// VerifyEmail handles POST `/api/v1/auth/verify-email`.
+// It checks the verification token payload and verifies the email verification token.
+// If valid and matches the user identity, it toggles the `is_email_verified` status to true.
 func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	var req struct {
 		Token string `json:"token"`
@@ -277,7 +302,11 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "email verified successfully"})
 }
 
-// MFAVerify handles POST /auth/mfa/verify.
+// MFAVerify handles POST `/api/v1/auth/mfa/verify`.
+// It acts as the final step of the multi-factor authentication login flow.
+// It parses the verification `mfa_token` (holding claims on which user is logging in) and a 6-digit TOTP `code`.
+// If the TOTP verification code matches the decrypted secret stored in the database, it signs
+// and returns a fresh JWT access token and refresh cookie to establish the session.
 func (h *AuthHandler) MFAVerify(c *gin.Context) {
 	var req struct {
 		MFAToken string `json:"mfa_token" binding:"required"`
@@ -304,7 +333,10 @@ func (h *AuthHandler) MFAVerify(c *gin.Context) {
 	})
 }
 
-// Setup2FA handles POST /users/2fa/setup (protected).
+// Setup2FA handles POST `/api/v1/users/2fa/setup`.
+// This is a protected endpoint where users request a new TOTP configuration.
+// It generates a new secret key, saves it in a pending state, and returns the raw secret
+// and an `otpauth://` URI configuration string (which frontend renders as a QR Code).
 func (h *AuthHandler) Setup2FA(c *gin.Context) {
 	userIDStr, ok := c.Get("user_id")
 	if !ok {
@@ -330,7 +362,10 @@ func (h *AuthHandler) Setup2FA(c *gin.Context) {
 	})
 }
 
-// Verify2FA handles POST /users/2fa/verify (protected).
+// Verify2FA handles POST `/api/v1/users/2fa/verify`.
+// This is a protected endpoint where the user submits their first 6-digit verification code
+// to activate Two-Factor Authentication. It verifies the code against the user's pending secret.
+// If valid, the pending secret is confirmed and the `totp_enabled` flag is toggled to true.
 func (h *AuthHandler) Verify2FA(c *gin.Context) {
 	userIDStr, ok := c.Get("user_id")
 	if !ok {
@@ -356,7 +391,10 @@ func (h *AuthHandler) Verify2FA(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "2FA activated successfully"})
 }
 
-// Disable2FA handles POST /users/2fa/disable (protected).
+// Disable2FA handles POST `/api/v1/users/2fa/disable`.
+// This is a protected endpoint where the user requests to disable Two-Factor Authentication.
+// To prevent hijacking, it verifies the user's current account password. If the password is correct,
+// the TOTP secret key is purged from the database, and the `totp_enabled` status is turned off.
 func (h *AuthHandler) Disable2FA(c *gin.Context) {
 	userIDStr, ok := c.Get("user_id")
 	if !ok {

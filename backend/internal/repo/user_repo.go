@@ -1,3 +1,5 @@
+// Package repo implements the data access layer, executing raw SQL queries
+// against PostgreSQL using the pgx connection pool.
 package repo
 
 import (
@@ -11,19 +13,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool" // DB pool.
 )
 
-// UserRepo provides DB operations for users.
-// Principle: keep SQL in repo; service shouldn't know SQL.
+// UserRepo manages SQL database operations relating to users in PostgreSQL.
+// It handles user CRUD, password reset tokens, email verification flow, and TOTP multi-factor state.
+// Principle: Keep all SQL queries encapsulated within the repository layer to isolate business logic.
 type UserRepo struct {
-	pool *pgxpool.Pool // Shared DB pool.
+	pool *pgxpool.Pool // Shared PostgreSQL connection pool.
 }
 
-// NewUserRepo constructs repo with pool injected.
+// NewUserRepo constructs and returns a new UserRepo with the database pool dependency injected.
 func NewUserRepo(pool *pgxpool.Pool) *UserRepo {
-	return &UserRepo{pool: pool} // Store pool.
+	return &UserRepo{pool: pool}
 }
 
-// Create inserts a new user and returns created user ID.
-// Principle: return the generated UUID from DB
+// Create inserts a new user record into the `users` table and returns the generated UUID.
+// It takes email, passwordHash (nullable for OAuth-only users), and role parameters.
 func (r *UserRepo) Create(ctx context.Context, email string, passwordHash *string, role string) (string, error) {
 
 	var id string // Variable to store returned ID.
@@ -41,7 +44,8 @@ func (r *UserRepo) Create(ctx context.Context, email string, passwordHash *strin
 	return id, nil // Return created user id.
 }
 
-// GetByEmail fetches user by email (needed for login).
+// GetByEmail queries a user record matching the exact email address.
+// Returns a domain.User pointer containing the hashed password and profile flags, or domain.ErrNotFound.
 func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, error) {
 	var u domain.User // We'll scan fields into this.
 
@@ -71,7 +75,9 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 	return &u, nil // Return pointer to user.
 }
 
-// GetByID fetches user by id (used by /me).
+// GetByID queries a user record matching the specific UUID.
+// For security, it returns `NULL` for the password hash field.
+// Returns a domain.User pointer or domain.ErrNotFound.
 func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error) {
 	var u domain.User // destination struct
 
@@ -100,7 +106,7 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error)
 	return &u, nil // Return pointer to user.
 }
 
-// StorePasswordResetToken stores a generated token hash.
+// StorePasswordResetToken saves a generated password reset token hash for a user with an expiration timestamp.
 func (r *UserRepo) StorePasswordResetToken(ctx context.Context, userID string, tokenHash string, expiresAt time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO password_resets (user_id, token_hash, expires_at)
@@ -109,7 +115,8 @@ func (r *UserRepo) StorePasswordResetToken(ctx context.Context, userID string, t
 	return err
 }
 
-// GetUserIDByResetToken finds a user ID by a valid reset token hash.
+// GetUserIDByResetToken searches for a valid, non-expired password reset token hash
+// and returns the corresponding user's UUID. Returns domain.ErrNotFound if not found or expired.
 func (r *UserRepo) GetUserIDByResetToken(ctx context.Context, tokenHash string) (string, error) {
 	var userID string
 	err := r.pool.QueryRow(ctx, `
@@ -126,7 +133,8 @@ func (r *UserRepo) GetUserIDByResetToken(ctx context.Context, tokenHash string) 
 	return userID, nil
 }
 
-// UpdatePassword updates a user's password and invalidates tokens.
+// UpdatePassword updates the user's password hash in the `users` table and deletes
+// any active password reset tokens for the user in a single ACID SQL transaction.
 func (r *UserRepo) UpdatePassword(ctx context.Context, userID, newPasswordHash string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil { return err }
@@ -141,7 +149,7 @@ func (r *UserRepo) UpdatePassword(ctx context.Context, userID, newPasswordHash s
 	return tx.Commit(ctx)
 }
 
-// StoreEmailVerificationToken stores a new verification token
+// StoreEmailVerificationToken saves a generated email verification token hash for a user with an expiration timestamp.
 func (r *UserRepo) StoreEmailVerificationToken(ctx context.Context, userID string, tokenHash string, expiresAt time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO email_verifications (user_id, token_hash, expires_at)
@@ -150,7 +158,9 @@ func (r *UserRepo) StoreEmailVerificationToken(ctx context.Context, userID strin
 	return err
 }
 
-// VerifyEmail marks a user as verified via token hash
+// VerifyEmail verifies a user's email matching a valid, non-expired token hash.
+// Within a SQL transaction, it marks the user as verified (`is_email_verified = true`)
+// and purges the consumed token records. Returns domain.ErrNotFound if the token is invalid or expired.
 func (r *UserRepo) VerifyEmail(ctx context.Context, tokenHash string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil { return err }
@@ -178,7 +188,7 @@ func (r *UserRepo) VerifyEmail(ctx context.Context, tokenHash string) error {
 	return tx.Commit(ctx)
 }
 
-// GetTOTPState retrieves the encrypted TOTP secret and enable flag for a user.
+// GetTOTPState retrieves a user's encrypted TOTP secret string and their 2FA activation status flag.
 func (r *UserRepo) GetTOTPState(ctx context.Context, userID string) (encryptedSecret *string, enabled bool, err error) {
 	err = r.pool.QueryRow(ctx, `
 		SELECT totp_secret_encrypted, totp_enabled
@@ -194,7 +204,7 @@ func (r *UserRepo) GetTOTPState(ctx context.Context, userID string) (encryptedSe
 	return encryptedSecret, enabled, nil
 }
 
-// UpdateTOTPSecret sets or updates the encrypted secret for a user.
+// UpdateTOTPSecret sets or updates the encrypted secret string value for a user (used during setup phase).
 func (r *UserRepo) UpdateTOTPSecret(ctx context.Context, userID string, encryptedSecret *string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE users
@@ -204,7 +214,7 @@ func (r *UserRepo) UpdateTOTPSecret(ctx context.Context, userID string, encrypte
 	return err
 }
 
-// UpdateTOTPEnabled toggles the 2FA activation flag for a user.
+// UpdateTOTPEnabled toggles the `totp_enabled` activation flag for the user in the database.
 func (r *UserRepo) UpdateTOTPEnabled(ctx context.Context, userID string, enabled bool) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE users
@@ -213,4 +223,3 @@ func (r *UserRepo) UpdateTOTPEnabled(ctx context.Context, userID string, enabled
 	`, enabled, userID)
 	return err
 }
-

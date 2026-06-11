@@ -1,3 +1,4 @@
+// Package http manages the transport layer of the application, initializing the HTTP server wrapper and routing requests.
 package http
 
 import (
@@ -7,8 +8,10 @@ import (
 	"ecommerce/internal/config" // Read port from config.
 )
 
-// NewServer builds an http.Server with timeouts.
-// Principle: timeouts protect your server from slowloris attacks and stuck clients.
+// NewServer configures and returns an http.Server instance wrapping the HTTP handler (Gin Engine).
+// It applies network timeout thresholds (ReadHeaderTimeout, ReadTimeout, WriteTimeout, IdleTimeout)
+// to ensure resource conservation and prevent Denial of Service (DoS) attacks, such as Slowloris.
+// Principle: Applying sensible connection timeouts at the application layer protects the system from stuck clients.
 func NewServer(cfg config.Config, handler http.Handler) *http.Server {
 
 	return &http.Server{

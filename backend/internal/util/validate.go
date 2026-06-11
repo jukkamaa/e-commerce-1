@@ -1,3 +1,5 @@
+// Package util contains helper functions and shared utilities for password hashing,
+// cryptographic token generation, TOTP MFA, field validation, and reCAPTCHA checks.
 package util
 
 import (
@@ -5,20 +7,21 @@ import (
 	"unicode"
 )
 
-// Checking for valid email address e.g tester@website.com
+// Regular expression matching standard email address formats (e.g. user@domain.com).
 var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
-// IsValidEmail checks email format (simple check, not perfect)
+// IsValidEmail validates that the given email address string matches a basic RFC-compliant pattern.
 func IsValidEmail(email string) bool {
 	return emailRe.MatchString(email)
 }
 
-// IsValidPassword checks minimun rules:
-// - must include least 1 upper case letter
-// - must include least 1 lower case letter
-// - must include least 1 number
-// - must include least 1 symbol (inluding punctatitons)
-// - must be least 8 char long (optionally max 128 char)
+// IsValidPassword checks if a plain-text password satisfies the security complexity rules:
+// - At least 1 uppercase letter.
+// - At least 1 lowercase letter.
+// - At least 1 numerical digit.
+// - At least 1 special symbol or punctuation character.
+// - Length between 8 and 128 characters (inclusive).
+// Principle: Enforcing high password complexity limits brute-force susceptibility.
 func IsValidPassword(pw string) bool {
 	hasUpper := false
 	hasLower := false

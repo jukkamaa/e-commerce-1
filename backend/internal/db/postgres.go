@@ -1,3 +1,5 @@
+// Package db manages database connectivity, including initializing connection pools
+// to PostgreSQL with optimized configuration settings.
 package db
 
 import (
@@ -9,8 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool" // pgxpool provides a Postgres connection pool.
 )
 
-// NewPostgresPool creates and returns a pgx connection pool.
-// Principle: One shared pool for the entire service, reused by all requests.
+// NewPostgresPool creates, configures, and returns a new pgxpool.Pool instance.
+// It builds a PostgreSQL DSN connection string using parameters from the Config,
+// parses it, applies performance tuning settings (Min/Max connections, connection lifetimes),
+// and performs an initial ping check to ensure Postgres is up and reachable.
+// Principle: A single connection pool is shared throughout the application context
+// to execute concurrent queries efficiently and prevent resource leakage.
 func NewPostgresPool(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
 	
 	// Build a DSN (Data Source Name) to connect to Postgres.
