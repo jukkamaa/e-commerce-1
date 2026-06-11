@@ -6,9 +6,10 @@ import { apiFetch } from '@/lib/api';
 import { notFound } from 'next/navigation';
 import { Product } from '@/types';
 
-export default async function ProductPage({ params }: { params: { id: string } }) {
+export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   // Fetch specific product by ID
-  const res = await apiFetch(`/products/${params.id}`, { cache: 'no-store' });
+  const res = await apiFetch(`/products/${id}`, { cache: 'no-store' });
 
   // If the backend returns 404 (via our Sentinel error), trigger Next.js 404 page
   if (res.status === 404) {
@@ -112,8 +113,9 @@ export default async function ProductPage({ params }: { params: { id: string } }
  * Dynamic Metadata for SEO.
  * Ensures search engines see the correct title and description for each product.
  */
-export async function generateMetadata({ params }: { params: { id: string } }) {
-  const res = await apiFetch(`/products/${params.id}`);
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const res = await apiFetch(`/products/${id}`);
   if (!res.ok) return { title: 'Product Not Found' };
   
   const product: Product = await res.json();

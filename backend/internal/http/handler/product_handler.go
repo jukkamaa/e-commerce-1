@@ -45,6 +45,14 @@ func (h *ProductHandler) List(c *gin.Context) {
 	// Capture sort parameter
 	filter.Sort = c.Query("sort")
 
+	// Capture brand and min_rating parameters
+	filter.Brand = c.Query("brand")
+	if minRatingStr := c.Query("min_rating"); minRatingStr != "" {
+		if v, err := strconv.ParseFloat(minRatingStr, 64); err == nil {
+			filter.MinRating = v
+		}
+	}
+
 	items, err := h.svc.List(c.Request.Context(), filter)
 	if err != nil {
 		// Technical errors get 500
@@ -79,4 +87,29 @@ func (h *ProductHandler) GetByID(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, p)
+}
+
+// ListBrands handles GET /products/brands.
+func (h *ProductHandler) ListBrands(c *gin.Context) {
+	brands, err := h.svc.ListBrands(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list brands"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": brands})
+}
+
+// GetSuggestions handles GET /products/suggestions.
+func (h *ProductHandler) GetSuggestions(c *gin.Context) {
+	q := c.Query("q")
+	if q == "" {
+		c.JSON(http.StatusOK, gin.H{"items": []string{}})
+		return
+	}
+	suggestions, err := h.svc.GetSuggestions(c.Request.Context(), q)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get suggestions"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": suggestions})
 }

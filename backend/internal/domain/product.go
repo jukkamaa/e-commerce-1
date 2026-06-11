@@ -58,4 +58,6 @@ type ProductFilter struct {
 	MaxPrice   float64
 	Query      string // Used for searching by name or description.
 	Sort       string // "price_asc", "price_desc", "newest"
+	Brand      string // Filter by brand name
+	MinRating  float64 // Filter by minimum average customer rating (e.g. 4.0+)
 }
