@@ -39,6 +39,7 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 	r.Use(middleware.RequestID())              // Tracks request lifecycle.
 	r.Use(otelgin.Middleware("ecommerce-api")) // Tracing middleware (must run before logger for trace_id)
 	r.Use(middleware.GinLogger())              // Structured logging with RequestID.
+	r.Use(middleware.Prometheus())             // Expose HTTP request latency metrics.
 	r.Use(gin.Recovery())                      // Prevents crashes from panics.
 	r.Use(middleware.CORS(cfg.WebOrigin))      // Allows frontend communication.
 
