@@ -1,3 +1,5 @@
+// Package middleware defines custom HTTP server middlewares to intercepts and decorate HTTP requests
+// with tracing, logging, metrics, CORS, and authentication details.
 package middleware
 
 import (
@@ -11,8 +13,13 @@ import (
 	"github.com/golang-jwt/jwt/v5" // JWT parsing.
 )
 
-// JWTAuth validates Authorization: Bearer <token> header.
-// Principle: if valid, set user_id and role into request context.
+// JWTAuth returns a Gin HandlerFunc middleware that guards endpoints requiring user authentication.
+// 1. It extracts the raw JWT token from the `Authorization: Bearer <token>` HTTP header.
+// 2. It parses the token and verifies its signature against the JWTAccessSecret key.
+//    - It strictly enforces the HMAC-SHA256 (HS256) signing algorithm to protect against algorithm confusion attacks.
+// 3. It parses standard and custom claims, checking if the token identifier (jti) is blacklisted in TokenRepo (revocation verification).
+// 4. It extracts user identity (`sub`) and role (`role`) details from the claims, setting them in the Gin context.
+// Principle: Verifying authentication credentials centrally at the middleware layer prevents unauthorized endpoint access.
 func JWTAuth(cfg config.Config, tokenRepo *repo.TokenRepo) gin.HandlerFunc {
 
 	return func(c *gin.Context) {

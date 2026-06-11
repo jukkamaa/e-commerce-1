@@ -1,3 +1,5 @@
+// Package config loads, validates, and stores runtime environment configurations
+// for the backend server, ensuring all required parameters are present at startup.
 package config
 
 import (
@@ -5,43 +7,47 @@ import (
 	"log"
 )
 
-// Config groups all runtime configuration needed by the application.
-// Principle: One struct keeps configuration explicit and easy to pass around.
+// Config groups all runtime configuration settings needed by the application.
+// This structure holds API server settings, database connection parameters,
+// JWT signing keys, CORS origins, cookie security settings, Google OAuth secrets,
+// Google reCAPTCHA keys, and SMTP server details.
+// Principle: A single strongly-typed struct keeps configuration explicit and easy to pass around.
 type Config struct {
+	AppEnv  string // "dev" or "prod" specifying the environment.
+	APIPort string // Port on which the API server listens (e.g., "8080").
 
-	AppEnv  string // "dev" or "prod" etc.
-	APIPort string // API port to listen on (e.g. 8080).
+	DBHost     string // PostgreSQL hostname (e.g., "postgres" within docker or "localhost").
+	DBName     string // Database name for Postgres.
+	DBUser     string // Username for Postgres.
+	DBPassword string // Password for Postgres.
+	DBPort     string // Connection port for Postgres (e.g., "5432").
+	DBSSLMode  string // SSL mode for PostgreSQL connection (e.g., "disable", "require").
 
-	DBHost     string // Postgres hostname inside docker network (e.g. "postgres").
-	DBName     string // Database name.
-	DBUser     string // Database user.
-	DBPassword string // Database password.
-	DBPort     string // Database port (usually 5432).
-	DBSSLMode  string // sslmode (disable in dev).
+	JWTAccessSecret  string // Secret signing key for generating/verifying JWT Access Tokens.
+	JWTRefreshSecret string // Secret signing key for generating/verifying JWT Refresh Tokens.
 
-	JWTAccessSecret  string // Secret used to sign JWT access tokens.
-	JWTRefreshSecret string // Secret used to sign JWT refresh tokens.
+	WebOrigin string // The allowed origin for CORS requests (typically the frontend URL).
 
-	WebOrigin string	// Frontend origin
+	CookieSecure   bool   // Boolean flag indicating if cookies should be sent only over HTTPS.
+	CookieSameSite string // SameSite configuration policy for cookies (e.g., "lax", "strict", "none").
 
-	CookieSecure   bool   // Whether cookies should be sent over HTTPS only.
-	CookieSameSite string // SameSite policy for cookies (e.g. "lax", "strict", "none").
+	GoogleClientID     string // Client ID used to verify Google OAuth authentication requests.
+	GoogleClientSecret string // Client secret used to exchange Google authorization codes for tokens.
+	GoogleRedirectURL  string // Registered redirect URI callback for Google OAuth authentication flow.
 
-	GoogleClientID     string // Client ID for Google OAuth.
-	GoogleClientSecret string // Client secret for Google OAuth.
-	GoogleRedirectURL  string // Redirect URL for Google OAuth callback.
+	RecaptchaSecret string // Google reCAPTCHA v3 private secret key for robot verification.
 
-	RecaptchaSecret string // Google reCAPTCHA secret key
+	SMTPHost string // Hostname of the SMTP server for sending emails.
+	SMTPPort string // Port of the SMTP server (e.g., "1025" or "587").
+	SMTPFrom string // Sender email address for outgoing system emails.
 
-	SMTPHost string // SMTP Hostname
-	SMTPPort string // SMTP Port
-	SMTPFrom string // SMTP From email
-
-	TOTPEncryptionKey string // Encryption key for TOTP secrets
+	TOTPEncryptionKey string // AES-256 key used to encrypt/decrypt TOTP secrets inside the database.
 }
 
-// Load reads environment variables and returns Config with defaults.
-// Principle: centralize env parsing so other packages don't touch os.Getenv directly.
+// Load parses environment variables and constructs a Config struct populated with values.
+// Standard default values are fallback options for optional configurations.
+// Critical settings (like credentials/keys) enforce presence via mustEnv and exit if missing.
+// Principle: Centralize env parsing so other packages don't touch os.Getenv directly.
 func Load() Config {
 	return Config{
 		AppEnv:  getEnv("APP_ENV", "dev"),   // Read APP_ENV or default "dev".
@@ -57,12 +63,10 @@ func Load() Config {
 		JWTAccessSecret:  mustEnv("JWT_ACCESS_SECRET"),   // Required access secret
 		JWTRefreshSecret: mustEnv("JWT_REFRESH_SECRET"), // Required refresh secret
 
-		//WebOrigin: getEnv("WEB_ORIGIN", "http://localhost:3000"), // Frontend origin for CORS.
 		WebOrigin: mustEnv("WEB_ORIGIN"),
 
 		CookieSecure:   getEnv("COOKIE_SECURE", "false") == "true", // Set true for HTTPS-only cookies.
 		CookieSameSite: getEnv("COOKIE_SAMESITE", "lax"),           // SameSite policy for cookies.
-
 
 		GoogleClientID:     mustEnv("GOOGLE_OAUTH_CLIENT_ID"),     // Required Google OAuth Client ID.
 		GoogleClientSecret: mustEnv("GOOGLE_OAUTH_CLIENT_SECRET"), // Required Google OAuth Client Secret.
@@ -78,8 +82,9 @@ func Load() Config {
 	}
 }
 
-// getEnv returns env value if present, otherwise returns fallback.
-// Principle: keeps Load() clean and avoids repeated boilerplate.
+// getEnv retrieves the environment variable value associated with key.
+// If the variable is empty or not set, it returns the provided fallback string.
+// Principle: Keeps Load() clean and avoids repeated conditional check boilerplate.
 func getEnv(key, fallback string) string {
 	v := os.Getenv(key) // Read environment variable by key.
 	if v == "" {        // If not set (empty), use fallback.
@@ -88,7 +93,9 @@ func getEnv(key, fallback string) string {
 	return v // Return actual env var value.
 }
 
-// mustEnv ensures that env is presents, if not backend won't start and the error is printed right away.
+// mustEnv retrieves the environment variable value associated with key.
+// If the variable is empty or not set, it writes a fatal log and terminates the application immediately.
+// Principle: Fail-fast on startup when required environment variables are missing.
 func mustEnv(key string) string {
 	value := os.Getenv(key) // Read environment variable by key.
 	if value == "" {        // If not set (empty), the application cannot proceed.

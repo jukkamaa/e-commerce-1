@@ -1,3 +1,5 @@
+// Package util contains helper functions and shared utilities for password hashing,
+// cryptographic token generation, TOTP MFA, field validation, and reCAPTCHA checks.
 package util
 
 import (
@@ -11,7 +13,8 @@ import (
 	"time"
 )
 
-// GenerateTOTPSecret generates a secure random Base32 encoded string.
+// GenerateTOTPSecret generates a secure, cryptographically random Base32 encoded string.
+// It generates 20 random bytes (160 bits, which is the standard size recommended by RFC 4226/6238 for TOTP).
 func GenerateTOTPSecret() (string, error) {
 	b := make([]byte, 20) // 160 bits is standard for TOTP
 	_, err := rand.Read(b)
@@ -21,7 +24,13 @@ func GenerateTOTPSecret() (string, error) {
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b), nil
 }
 
-// GenerateTOTPCode generates the TOTP code for a given secret at a specific time step.
+// GenerateTOTPCode calculates a 6-digit TOTP code for a given secret at a specific 30-second timeStep.
+// It performs standard HMAC-SHA1 signature calculations:
+// 1. Decodes the Base32 secret key.
+// 2. Converts the time step into an 8-byte big-endian byte array.
+// 3. Computes the HMAC-SHA1 hash of the time step array using the decoded secret key.
+// 4. Extracts a 4-byte dynamic binary code from the hash using the offset indicator.
+// 5. Converts the dynamic code to a 6-digit integer and formats it with leading zeros.
 func GenerateTOTPCode(secret string, timeStep int64) (string, error) {
 	secret = strings.ToUpper(strings.TrimSpace(secret))
 	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
@@ -50,8 +59,9 @@ func GenerateTOTPCode(secret string, timeStep int64) (string, error) {
 	return fmt.Sprintf("%06d", code), nil
 }
 
-// VerifyTOTPCode checks if the given code is valid for the secret.
-// It checks current step, and step -1 / +1 to allow clock drift.
+// VerifyTOTPCode checks if the given 6-digit code matches the secret.
+// It verifies the code against three time steps: the current time step, the previous step (current - 1),
+// and the next step (current + 1) to tolerate clock drift between the server and the client's authenticator app.
 func VerifyTOTPCode(secret string, code string) bool {
 	if len(code) != 6 {
 		return false

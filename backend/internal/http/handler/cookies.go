@@ -1,3 +1,5 @@
+// Package handler defines HTTP presentation layer logic for handling requests, binding data,
+// and returning standardized responses for various APIs like catalog, authentication, and OAuth.
 package handler
 
 import (
@@ -8,7 +10,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// setRefreshCookie sets the refresh token cookie consistently everywhere.
+// setRefreshCookie configures and sets the "refresh_token" HTTP cookie on the client browser.
+// It applies security options based on config: HttpOnly is set to true to prevent access by client-side JS (XSS defense),
+// Secure matches cfg.CookieSecure (restricts cookie to HTTPS), SameSite policy prevents Cross-Site Request Forgery (CSRF).
 func setRefreshCookie(c *gin.Context, cfg config.Config, token string, maxAge time.Duration) {
 
 	c.SetSameSite(parseSameSite(cfg.CookieSameSite))
@@ -18,13 +22,14 @@ func setRefreshCookie(c *gin.Context, cfg config.Config, token string, maxAge ti
 		token,					// value
 		int(maxAge.Seconds()),	// maxAge in seconds
 		"/",					// path
-		"",						// domain (empty = current)
-		cfg.CookieSecure,		// secure
-		true,					// httpOnly
+		"",						// domain (empty = current host)
+		cfg.CookieSecure,		// secure (HTTPS only if true)
+		true,					// httpOnly (prevents JS cookie theft)
 	)
 }
 
-// clearRefreshCookie deletes the refresh token cookie.
+// clearRefreshCookie deletes the "refresh_token" cookie from the client browser.
+// It sets a blank token value and a negative max-age (-1), prompting the browser to remove the cookie immediately.
 func clearRefreshCookie(c *gin.Context, cfg config.Config) {
 
 	c.SetSameSite(parseSameSite(cfg.CookieSameSite))
@@ -32,15 +37,16 @@ func clearRefreshCookie(c *gin.Context, cfg config.Config) {
 	c.SetCookie(
 		"refresh_token",		// name
 		"",						// value
-		-1,						// maxAge. negative = delete
+		-1,						// maxAge. negative = delete immediately
 		"/",					// path
-		"",						// domain (empty = current)
+		"",						// domain (empty = current host)
 		cfg.CookieSecure,		// secure
 		true,					// httpOnly
 	)
 }
 
-// parseSameSite maps string config to http.SameSite value
+// parseSameSite maps a string configuration option to its corresponding net/http.SameSite enum value.
+// It supports "none", "strict", and defaults to SameSiteLaxMode (standard safe default for external OAuth redirections).
 func parseSameSite(v string) http.SameSite{
 
 	switch v {

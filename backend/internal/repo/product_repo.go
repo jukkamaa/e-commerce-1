@@ -1,4 +1,5 @@
-// Purpose: SQL-queries for products
+// Package repo implements the data access layer, executing raw SQL queries
+// against PostgreSQL using the pgx connection pool.
 package repo
 
 import (
@@ -12,20 +13,24 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool" // DB pool
 )
 
-// ProductRepo contains the DB pool and provides product queries.
-// Principle: repos hide SQL details from the service layer.
+// ProductRepo manages database operations for products, including dynamic list querying,
+// product detail lookups, distinct brand retrieval, and search auto-complete suggestions.
+// Principle: Repository abstractions encapsulate database queries, isolating services from SQL dialects.
 type ProductRepo struct {
-	pool *pgxpool.Pool // Shared connection pool.
+	pool *pgxpool.Pool // Shared PostgreSQL connection pool.
 }
 
-// NewProductRepo creates a new repo instance.
-// Principle: dependency injection (pool provided by main at startup)
+// NewProductRepo constructs and returns a new ProductRepo instance with the database pool injected.
 func NewProductRepo(pool *pgxpool.Pool) *ProductRepo {
 	return &ProductRepo{pool: pool} // Store pool inside repo.
 }
 
-// List returns products based on provided filters (search, price, category).
-// Principle: Dynamic SQL building allows flexible searching while preventing SQL injection.
+// List queries products matching the dynamic parameters within domain.ProductFilter (faceted search).
+// It constructs SQL dynamically while using placeholder parameters ($1, $2) to protect against SQL Injection.
+// - Aggregates related product images into a single JSON array per product (`json_agg` + `json_build_object`).
+// - Dynamically computes the average rating from the reviews table.
+// - Supports filtering by Category, Price Range, Title/Description keyword, Brand, and Min Average Rating.
+// - Implements sorting choices: price (asc/desc), average customer rating, or full-text relevance (`ts_rank`).
 func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) {
 
 	// Base query: price::text ensures numeric precision is kept as string in Go.
@@ -151,8 +156,8 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 
 }
 
-// GetByID returns a single product by its ID.
-// Principle: Mapping DB-specific errors to domain errors decouples layers.
+// GetByID retrieves a single product record from PostgreSQL by its UUID.
+// It maps database ErrNoRows to domain.ErrNotFound to keep business layers decoupled from pgx.
 func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, error) {
 	row := r.pool.QueryRow(ctx, `
         SELECT 
@@ -198,7 +203,7 @@ func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, 
 	return &p, nil
 }
 
-// ListBrands returns a list of all distinct product brands in alphabetical order.
+// ListBrands queries and returns a distinct list of non-empty manufacturer/brand names from the database in alphabetical order.
 func (r *ProductRepo) ListBrands(ctx context.Context) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT brand 
@@ -222,7 +227,8 @@ func (r *ProductRepo) ListBrands(ctx context.Context) ([]string, error) {
 	return brands, rows.Err()
 }
 
-// GetSuggestions returns up to 5 matching product/brand names that match the query prefix.
+// GetSuggestions retrieves up to 5 matching distinct product/brand names that match the input query prefix.
+// Used to support instant typing autocomplete search dropdowns on the frontend interface.
 func (r *ProductRepo) GetSuggestions(ctx context.Context, prefix string) ([]string, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT DISTINCT name 

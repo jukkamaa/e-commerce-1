@@ -1,3 +1,5 @@
+// Package service contains core business logic layer handlers. It orchestrates database
+// repository operations, credential hashing, JWT payload generation, and encryption operations.
 package service
 
 import (
@@ -9,19 +11,24 @@ import (
 	"ecommerce/internal/config"
 )
 
+// MailService defines the interface contract for sending transactional emails (like password resets and email verification).
 type MailService interface {
 	SendPasswordResetEmail(toEmail, resetToken string) error
 	SendVerificationEmail(toEmail, verifyToken string) error
 }
 
+// mailService is the concrete implementation of the MailService interface using SMTP.
 type mailService struct {
-	cfg config.Config
+	cfg config.Config // Application configurations containing SMTP connection settings.
 }
 
+// NewMailService constructs and returns a MailService instance.
 func NewMailService(cfg config.Config) MailService {
 	return &mailService{cfg: cfg}
 }
 
+// SendPasswordResetEmail constructs and sends a password recovery email to a user.
+// It compiles an HTML template embedding the password reset hyperlink and sends it via net/smtp.
 func (s *mailService) SendPasswordResetEmail(toEmail, resetToken string) error {
 	resetLink := fmt.Sprintf("%s/reset-password?token=%s", s.cfg.WebOrigin, resetToken)
 
@@ -51,6 +58,8 @@ func (s *mailService) SendPasswordResetEmail(toEmail, resetToken string) error {
 	return smtp.SendMail(addr, nil, s.cfg.SMTPFrom, []string{toEmail}, msg)
 }
 
+// SendVerificationEmail constructs and sends a registration verification email to a new user.
+// It compiles an HTML template embedding the verification hyperlink and sends it via net/smtp.
 func (s *mailService) SendVerificationEmail(toEmail, verifyToken string) error {
 	verifyLink := fmt.Sprintf("%s/verify-email?token=%s", s.cfg.WebOrigin, verifyToken)
 

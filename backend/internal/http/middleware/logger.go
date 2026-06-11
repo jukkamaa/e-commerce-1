@@ -1,3 +1,5 @@
+// Package middleware defines custom HTTP server middlewares to intercepts and decorate HTTP requests
+// with tracing, logging, metrics, CORS, and authentication details.
 package middleware
 
 import (
@@ -9,8 +11,10 @@ import (
 	"go.opentelemetry.io/otel/trace" // For TraceID extraction
 )
 
-// GinLogger logs each HTTP request in JSON format.
-// Principle: structured logs are machine-readable and indexable (Loki).
+// GinLogger returns a Gin HandlerFunc middleware that logs every completed HTTP request to standard output in structured JSON format.
+// It initializes an slog.Logger writing JSON logs, measures request execution latency, retrieves the request correlation ID
+// (rid), and extracts the current OpenTelemetry Trace ID from the request context span (facilitating logs-to-traces linking in Loki/Tempo).
+// Principle: Structured machine-readable logs enable efficient search indexing and log analytics in distributed microservice architectures.
 func GinLogger() gin.HandlerFunc {
 	// Initialize slog with JSON handler (writes to stdout)
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))

@@ -1,29 +1,33 @@
 "use client";
 
-/**
- * Navbar component provides the primary navigation for the store.
- * It is now a Client Component to access the AuthContext state.
- */
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import api from '@/lib/api'; // Using the Axios instance for client-side calls
+import api from '@/lib/api'; // Axios instance configured with token interceptors.
 import { Category } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import SearchBar from './SearchBar';
 
+/**
+ * Navbar component renders the main header navigation bar.
+ * It manages:
+ * - Dynamic product categories fetched from the backend.
+ * - Authenticated user account greeting and navigation.
+ * - Logout trigger mapping.
+ * - Search bar input integration.
+ */
 export default function Navbar() {
-    const { user, logout, isLoading } = useAuth();
-    const [categories, setCategories] = useState<Category[]>([]);
+    const { user, logout, isLoading } = useAuth(); // Retrieve global auth state.
+    const [categories, setCategories] = useState<Category[]>([]); // Categories array state.
     const router = useRouter();
 
-    // Fetch categories on mount
+    // Fetch navigation categories on mount
     useEffect(() => {
         const fetchCategories = async () => {
             try {
-                // Using the api (Axios) instance to benefit from interceptors
+                // Fetch categories using Axios instance (uses base URL and logs tracing spans).
                 const res = await api.get('/categories');
-                // Backend returns items in a wrapper object
+                // The API wraps items inside a JSON object: { items: [...] }.
                 setCategories(res.data.items || []);
             } catch (error) {
                 console.error("Failed to fetch categories:", error);
@@ -32,9 +36,13 @@ export default function Navbar() {
         fetchCategories();
     }, []);
 
+    /**
+     * handleLogout calls the AuthContext logout handler to clear tokens and cookies,
+     * and redirects the browser back to the landing page.
+     */
     const handleLogout = async () => {
         await logout();
-        router.push('/'); // Redirect to home after logout
+        router.push('/');
     };
 
     return (
@@ -42,19 +50,19 @@ export default function Navbar() {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex justify-between h-16 items-center">
 
-                    {/* Logo / Home link */}
+                    {/* Logo / Link back to home page */}
                     <div className="flex-shrink-0 flex items-center">
                         <Link href="/" className="text-2xl font-bold text-blue-600">
                             E-SHOP
                         </Link>
                     </div>
 
-                    {/* Search Bar in the middle */}
+                    {/* Autocomplete Search Bar in the middle (visible on screens larger than mobile) */}
                     <div className="flex-1 max-w-md mx-8 hidden md:block">
                         <SearchBar />
                     </div>
 
-                    {/* Desktop Category Links */}
+                    {/* Horizontal Category Navigation Links */}
                     <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
                         <Link
                             href="/products"
@@ -73,13 +81,13 @@ export default function Navbar() {
                         ))}
                     </div>
 
-                    {/* User Actions (Auth / Cart) */}
+                    {/* User profile controls & session indicators */}
                     <div className="flex items-center space-x-4">
                         {isLoading ? (
-                            // Show a simple loading indicator while checking auth state
+                            // Render placeholder indicator while auth checks execute in the background.
                             <span className="text-sm text-gray-400">...</span>
                         ) : user ? (
-                            // Show user greeting and logout button if authenticated
+                            // Render greetings and account actions if authenticated.
                             <div className="flex items-center space-x-3">
                                 <Link href="/account" className="text-sm font-medium text-gray-755 hover:text-blue-650 transition-colors">
                                     Hi, {user.email ? user.email.split('@')[0] : 'User'}
@@ -97,14 +105,14 @@ export default function Navbar() {
                                 </button>
                             </div>
                         ) : (
-                            // Show Sign in link if not authenticated
+                            // Render login action link if unauthenticated.
                             <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-blue-600">
                                 Sign in
                             </Link>
                         )}
 
                         <div className="relative">
-                            {/* Shopping Cart icon placeholder */}
+                            {/* Shopping cart indicator placeholder */}
                             <span className="p-2 text-gray-400 hover:text-gray-500 cursor-pointer">
                                 🛒
                             </span>

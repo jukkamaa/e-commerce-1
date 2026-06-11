@@ -1,3 +1,5 @@
+// Package http implements the transport layer. It sets up routes, injects dependencies,
+// and configures HTTP middleware policies for CORS, JWT authentication, logging, and metrics.
 package http
 
 import (
@@ -15,8 +17,12 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 )
 
-// NewRouter wires middleware, routes, and dependencies into a Gin engine.
-// Principle: Build the dependency graph once at startup to ensure a clean architecture.
+// NewRouter constructs and wires the application dependency graph at startup.
+// It initializes external clients, configures a new Gin HTTP engine instance, registers
+// global middlewares (Request ID, Prometheus tracing, recovery, and CORS), maps out
+// data repository layer components, sets up business logic services, binds presentation
+// layer handlers, and defines endpoints for version 1 of the public/protected API.
+// Principle: Wire dependencies explicitly at startup to avoid runtime lookup delays and facilitate modular replacement.
 func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 
 	// Switch Gin to release mode in production for performance.

@@ -1,3 +1,5 @@
+// Package service contains core business logic layer handlers. It orchestrates database
+// repository operations, credential hashing, JWT payload generation, and encryption operations.
 package service
 
 import (
@@ -5,8 +7,8 @@ import (
 	"ecommerce/internal/domain" // Domain types
 )
 
-// ProductRepository defines what the service needs from the repo.
-// Principle: depend on interfaces, not concrete implementations.
+// ProductRepository defines the data contract required by the ProductService layer.
+// Principle: High-level modules depend on abstractions (interfaces) rather than concrete implementations (DIP).
 type ProductRepository interface {
 	List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) // List products.
 	GetByID(ctx context.Context, id string) (*domain.Product, error)                 // Get one product.
@@ -14,37 +16,32 @@ type ProductRepository interface {
 	GetSuggestions(ctx context.Context, prefix string) ([]string, error)            // Get search autocomplete suggestions.
 }
 
-// ProductService implements product-related use-cases.
-// Principle: service orchestrates validation/business rules, then calls repo.
+// ProductService implements the business logic use cases for products and catalog management.
 type ProductService struct {
-	repo ProductRepository // Interface dependency to data layer.
+	repo ProductRepository // Injected interface dependency representing the data access layer.
 }
 
-// NewProductService creates a new ProductService.
-// Principle: inject dependencies at startup.
+// NewProductService acts as a constructor function to instantiate a new ProductService with its repository dependency.
 func NewProductService(repo ProductRepository) *ProductService {
 	return &ProductService{repo: repo} // Store repo in service.
 }
 
-// List lists products with a filter.
-// Principle: this is where you add business rules (e.g hide out-of-stock).
+// List returns a filtered catalog of products matching the parameters defined in domain.ProductFilter.
 func (s *ProductService) List(ctx context.Context, filter domain.ProductFilter) ([]domain.Product, error) {
-	// Example business rule: ensure default limit if not set? (Implementation specific)
 	return s.repo.List(ctx, filter) // Forward call to repo.
 }
 
-// GetByID returns a product by ID.
-// Principles: this is where you add rules (e.g permission checks).
+// GetByID looks up and returns a single product using its unique UUID.
 func (s *ProductService) GetByID(ctx context.Context, id string) (*domain.Product, error) {
 	return s.repo.GetByID(ctx, id) // Forward call to repo.
 }
 
-// ListBrands returns a list of distinct product brands.
+// ListBrands retrieves a distinct list of product manufacturer/brand names from the repository layer.
 func (s *ProductService) ListBrands(ctx context.Context) ([]string, error) {
 	return s.repo.ListBrands(ctx)
 }
 
-// GetSuggestions returns autocomplete search suggestions.
+// GetSuggestions retrieves autocomplete suggestions matching the input query string.
 func (s *ProductService) GetSuggestions(ctx context.Context, prefix string) ([]string, error) {
 	return s.repo.GetSuggestions(ctx, prefix)
 }

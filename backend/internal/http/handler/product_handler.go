@@ -1,3 +1,5 @@
+// Package handler defines HTTP presentation layer logic for handling requests, binding data,
+// and returning standardized responses for various APIs like catalog, authentication, and OAuth.
 package handler
 
 import (
@@ -12,17 +14,26 @@ import (
 	"github.com/google/uuid"
 )
 
-// ProductHandler holds dependencies for product endpoints.
+// ProductHandler coordinates HTTP request/response handling for product-related features.
+// It parses parameters, formats response envelopes, and delegates business operations to ProductService.
 type ProductHandler struct {
-	svc *service.ProductService
+	svc *service.ProductService // Injected service layer component for product operations.
 }
 
-// NewProductHandler constructs a ProductHandler.
+// NewProductHandler acts as a constructor function to instantiate a ProductHandler with its service dependency.
 func NewProductHandler(svc *service.ProductService) *ProductHandler {
 	return &ProductHandler{svc: svc}
 }
 
-// List handles GET /products.
+// List handles the HTTP GET request on `/api/v1/products`.
+// It extracts and validates search and filter query parameters from the request URL:
+// - `category_id`: Filter by product category UUID.
+// - `q`: Search query matching product text columns (name/description).
+// - `min_price` and `max_price`: Parse numeric price range filters.
+// - `sort`: Select product ordering option (e.g. "price_asc", "price_desc", "newest").
+// - `brand`: Filter products by brand name.
+// - `min_rating`: Parse numeric minimum average customer rating filter.
+// It passes the filter structure to the service layer and returns a list wrapped in a standardized JSON payload.
 func (h *ProductHandler) List(c *gin.Context) {
 	var filter domain.ProductFilter
 
@@ -64,7 +75,10 @@ func (h *ProductHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
-// GetByID handles GET /products/:id.
+// GetByID handles the HTTP GET request on `/api/v1/products/:id`.
+// It validates that the `:id` parameter matches a valid UUID format. If valid,
+// it invokes the service layer to fetch the product. If the product is not found,
+// it responds with a 404 Not Found error. Database or system errors return a 500 error.
 func (h *ProductHandler) GetByID(c *gin.Context) {
 	id := c.Param("id")
 
@@ -89,7 +103,9 @@ func (h *ProductHandler) GetByID(c *gin.Context) {
 	c.JSON(http.StatusOK, p)
 }
 
-// ListBrands handles GET /products/brands.
+// ListBrands handles the HTTP GET request on `/api/v1/products/brands`.
+// It fetches a list of unique product brands currently available in the catalog database
+// and returns them as a JSON list envelope.
 func (h *ProductHandler) ListBrands(c *gin.Context) {
 	brands, err := h.svc.ListBrands(c.Request.Context())
 	if err != nil {
@@ -99,7 +115,9 @@ func (h *ProductHandler) ListBrands(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": brands})
 }
 
-// GetSuggestions handles GET /products/suggestions.
+// GetSuggestions handles the HTTP GET request on `/api/v1/products/suggestions`.
+// It extracts the `q` query parameter and queries the service layer to return auto-complete matching suggestions
+// based on product names. If `q` is empty, it returns a blank items list immediately.
 func (h *ProductHandler) GetSuggestions(c *gin.Context) {
 	q := c.Query("q")
 	if q == "" {

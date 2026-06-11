@@ -1,3 +1,5 @@
+// Package repo implements the data access layer, executing raw SQL queries
+// against PostgreSQL using the pgx connection pool.
 package repo
 
 import (
@@ -11,40 +13,42 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool" // Pool
 )
 
-// TokenRepo manages refresh token persistence.
-// Principle: store only hashed refresh tokens (never raw token).
+// TokenRepo manages database persistence for OAuth/session tokens (refresh tokens and blacklisted access tokens).
+// It stores SHA-256 hashes of refresh tokens rather than raw strings to protect against database leak exposure.
+// Principle: Hashing sensitive session/refresh token strings in the database prevents offline impersonation in case of a DB dump.
 type TokenRepo struct {
-	pool *pgxpool.Pool // Shared DB pool.
+	pool *pgxpool.Pool // Shared PostgreSQL connection pool.
 }
 
-// NewTokenRepo constructs a TokenRepo.
+// NewTokenRepo acts as a constructor function to initialize a new TokenRepo with database pool.
 func NewTokenRepo(pool *pgxpool.Pool) *TokenRepo {
-	return &TokenRepo{pool: pool} // Save pool.
+	return &TokenRepo{pool: pool}
 }
 
-// Create stores a refresh token hash in DB and returns its row id.
-// replacedBy can be nil now; used during rotation.
+// Create inserts a new refresh token hash record inside the database, indicating the owning user, expiry date,
+// and optionally the ID of the token that replaced it (used in token rotation logic).
+// Returns the database-generated UUID of the new refresh token row.
 func (r *TokenRepo) Create(ctx context.Context, userID string, tokenHash string, expiresAt time.Time, replacedBy *string) (string, error) {
-	var id string // Resulting refresh_tokens.id
+	var id string
 
-	// Insert refresh token record.
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO refresh_tokens (user_id, token_hash, expires_at, replaced_by)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id
 	`, userID, tokenHash, expiresAt, replacedBy).Scan(&id)
 
-	if err != nil { // Return error if insert fails.
+	if err != nil {
 		return "", err
 	}
-	return id, nil // Return row id.
+	return id, nil
 }
 
-// FindActiveByHash finds a refresh token record by hash that is not revoked and not expired.
+// FindActiveByHash searches for an active (non-revoked and non-expired) refresh token record by its SHA-256 hash.
+// Returns the row ID, user UUID, and expiry timestamp, or domain.ErrNotFound if not found, revoked, or expired.
 func (r *TokenRepo) FindActiveByHash(ctx context.Context, tokenHash string) (string, string, time.Time, error) {
-	var id string           // refresh_tokens.id
-	var userID string       // refresh_tokens.user_id
-	var expiresAt time.Time // refresh_tokens.expires_at
+	var id string
+	var userID string
+	var expiresAt time.Time
 
 	err := r.pool.QueryRow(ctx, `
 		SELECT id, user_id, expires_at
@@ -64,15 +68,15 @@ func (r *TokenRepo) FindActiveByHash(ctx context.Context, tokenHash string) (str
 	return id, userID, expiresAt, nil
 }
 
-// TokenRecord represents a raw token row.
+// TokenRecord represents a raw refresh token database record mapping local fields.
 type TokenRecord struct {
-	ID        string
-	UserID    string
-	ExpiresAt time.Time
-	RevokedAt *time.Time
+	ID        string     // Unique row ID (UUID).
+	UserID    string     // Owner user UUID.
+	ExpiresAt time.Time  // Expiry timestamp.
+	RevokedAt *time.Time // Nullable timestamp when the token was explicitly revoked.
 }
 
-// FindByHash finds a refresh token record by hash, even if revoked.
+// FindByHash queries a refresh token record by its hash, returning its details even if it has already been revoked.
 func (r *TokenRepo) FindByHash(ctx context.Context, tokenHash string) (*TokenRecord, error) {
 	var t TokenRecord
 	err := r.pool.QueryRow(ctx, `
@@ -91,7 +95,8 @@ func (r *TokenRepo) FindByHash(ctx context.Context, tokenHash string) (*TokenRec
 	return &t, nil
 }
 
-// RevokeAllForUser revokes all refresh tokens for a user (Security Alert).
+// RevokeAllForUser marks all refresh tokens belonging to the specified user as revoked immediately.
+// Principle: Frequently triggered as a security countermeasure during password updates or security breaches.
 func (r *TokenRepo) RevokeAllForUser(ctx context.Context, userID string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE refresh_tokens
@@ -101,7 +106,7 @@ func (r *TokenRepo) RevokeAllForUser(ctx context.Context, userID string) error {
 	return err
 }
 
-// Revoke marks a refresh token row as revoked (logout).
+// Revoke sets the revocation timestamp (`revoked_at`) for a specific refresh token record.
 func (r *TokenRepo) Revoke(ctx context.Context, id string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE refresh_tokens
@@ -111,7 +116,8 @@ func (r *TokenRepo) Revoke(ctx context.Context, id string) error {
 	return err
 }
 
-// RevokeAndRotate revokes old token and links it to new token id (rotation).
+// RevokeAndRotate revokes an old refresh token and stores the replacing token ID in a single write operation.
+// Principle: Part of token rotation flow to prevent token theft and detect token reuse attacks.
 func (r *TokenRepo) RevokeAndRotate(ctx context.Context, oldID string, newID string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE refresh_tokens
@@ -122,7 +128,8 @@ func (r *TokenRepo) RevokeAndRotate(ctx context.Context, oldID string, newID str
 	return err
 }
 
-// BlacklistAccessToken records a revoked access token's JTI.
+// BlacklistAccessToken stores the JWT ID (jti) claim of a revoked access token along with its expiry.
+// This is used to block revoked but technically valid access tokens before they expire.
 func (r *TokenRepo) BlacklistAccessToken(ctx context.Context, jti string, expiresAt time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO revoked_tokens (jti, expires_at)
@@ -132,7 +139,7 @@ func (r *TokenRepo) BlacklistAccessToken(ctx context.Context, jti string, expire
 	return err
 }
 
-// IsAccessTokenBlacklisted checks if an access token's JTI has been revoked.
+// IsAccessTokenBlacklisted checks if the given JWT token identifier (jti) exists in the `revoked_tokens` table.
 func (r *TokenRepo) IsAccessTokenBlacklisted(ctx context.Context, jti string) (bool, error) {
 	var exists bool
 	err := r.pool.QueryRow(ctx, `
@@ -147,4 +154,3 @@ func (r *TokenRepo) IsAccessTokenBlacklisted(ctx context.Context, jti string) (b
 	}
 	return exists, nil
 }
-
