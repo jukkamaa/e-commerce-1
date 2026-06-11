@@ -5,12 +5,12 @@ on:
   push:
     # Trigger on push to the primary development branch
     # Were using branch "development for now. Switching "main" when ready.
-    #branches: ["main"]
-    branches: ["development"]
+    branches: ["main"]
+    #branches: ["development"]
   pull_request:
     # Trigger on PRs targeting the primary development branch
-    #branches: ["main"]
-    branches: ["development"]
+    branches: ["main"]
+    #branches: ["development"]
 
 jobs:
   # ------------------------------------------------------------------
