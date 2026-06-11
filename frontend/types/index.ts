@@ -16,11 +16,27 @@ export interface Product {
     id: string;
     name: string;
     description: string;
-    price: string; // Huom: Backend lähettää hinnan merkkijonona
+    price: string; // Note: The backend sends price as a string to prevent rounding issues
     stock_qty: number;
     category_id?: string;
     brand: string;
-    attributes: Record<string, unknown>; // JSONB-kenttä
+    attributes: Record<string, unknown>; // Flexible JSONB attributes
+    
+    // Weight and dimensions in metric units (kilograms and centimeters)
+    weight_metric?: number; // Weight in kilograms
+    width_metric?: number;  // Width in centimeters
+    height_metric?: number; // Height in centimeters
+    depth_metric?: number;  // Depth in centimeters
+
+    // Weight and dimensions in imperial units (pounds and inches)
+    weight_imperial?: number; // Weight in pounds
+    width_imperial?: number;  // Width in inches
+    height_imperial?: number; // Height in inches
+    depth_imperial?: number;  // Depth in inches
+
+    // Average customer rating score (from 1 to 5)
+    avg_rating: number;
+
     images: ProductImage[];
     created_at: string;
     updated_at: string;

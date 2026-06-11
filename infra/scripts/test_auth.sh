@@ -26,7 +26,8 @@ set -euo pipefail
 #   You can change EMAIL/PASSWORD below.
 
 BASE_URL="${BASE_URL:-http://localhost:8080/api/v1}"        # Base API URL (can override: BASE_URL=... ./test_auth.sh)
-EMAIL="${EMAIL:-test1@example.com}"                   # Test email (can override)
+RAND_SUFFIX=$((10000 + RANDOM % 90000))
+EMAIL="${EMAIL:-test_${RAND_SUFFIX}@example.com}"                   # Test email (can override)
 PASSWORD="${PASSWORD:-Password123!}"                 # Test password (can override)
 
 COOKIE="cookies.txt"                                # Current cookie jar
@@ -115,7 +116,7 @@ rm -f "$COOKIE" "$COOKIE_OLD"
 blue "[2/8] POST /auth/register (ok if already exists)"
 RESP="$(request "POST" "/auth/register" \
   -H "Content-Type: application/json" \
-  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")"
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"captchaToken\":\"dummy-test-token\"}")"
 STATUS="$(http_status "$RESP")"
 if [[ "$STATUS" == "201" ]]; then
   green "PASS register created user"
@@ -174,15 +175,15 @@ else
   red "This might mean rotation isn't enforced yet or DB revoke not working."
 fi
 
-# 7) Logout
-blue "[7/8] POST /auth/logout"
-RESP="$(request_with_cookies "POST" "/auth/logout")"
+# 7) Logout (sends access token to blacklist it)
+blue "[7/9] POST /auth/logout (blacklists access token)"
+RESP="$(request_with_cookies "POST" "/auth/logout" -H "Authorization: Bearer $NEW_ACCESS")"
 STATUS="$(http_status "$RESP")"
 [[ "$STATUS" == "200" ]] || fail "logout expected 200, got $STATUS"
 green "PASS logout"
 
 # 8) Refresh should fail after logout
-blue "[8/8] After logout: refresh should fail"
+blue "[8/9] After logout: refresh should fail"
 RESP="$(request_with_cookies "POST" "/auth/refresh")"
 STATUS="$(http_status "$RESP")"
 if [[ "$STATUS" == "401" || "$STATUS" == "403" ]]; then
@@ -192,4 +193,14 @@ else
   red "If your logout handler is idempotent but not revoking tokens, fix TokenRepo.Revoke usage."
 fi
 
-green "=== FINISHED ALL THE TEST. ALL PASS. ==="
+# 9) Access token should be blacklisted immediately after logout
+blue "[9/9] After logout: access token should be invalid immediately"
+RESP="$(request "GET" "/me" -H "Authorization: Bearer $NEW_ACCESS")"
+STATUS="$(http_status "$RESP")"
+if [[ "$STATUS" == "401" ]]; then
+  green "PASS access token successfully blacklisted (status $STATUS)"
+else
+  fail "expected 401 for blacklisted access token, got $STATUS"
+fi
+
+green "=== FINISHED ALL THE TESTS. ALL PASS. ==="

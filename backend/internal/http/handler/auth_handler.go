@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http" // Status codes.
+	"strings"
 	"time"     // Cookie expiry.
 
 	"ecommerce/internal/config"  // For environment and cookie settings.
@@ -138,6 +139,15 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	refreshToken, _ := c.Cookie("refresh_token") // Try reading cookie (may be missing).
 	if refreshToken != "" {                      // If present...
 		_ = h.svc.Logout(c.Request.Context(), refreshToken) // Revoke token (ignore error for idempotency).
+	}
+
+	// Read Authorization header to blacklist access token on logout.
+	authHeader := c.GetHeader("Authorization")
+	if authHeader != "" {
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) == 2 && strings.ToLower(parts[0]) == "bearer" {
+			_ = h.svc.BlacklistAccessToken(c.Request.Context(), parts[1])
+		}
 	}
 
 	clearRefreshCookie(c, h.cfg) // Clear cookie in browser.

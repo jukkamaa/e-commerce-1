@@ -101,7 +101,7 @@ func NewRouter(cfg config.Config, pool *pgxpool.Pool) *gin.Engine {
 
 		// --- Protected Routes Group ---
 		protected := v1.Group("/")
-		protected.Use(middleware.JWTAuth(cfg)) // Guards all routes in this group.
+		protected.Use(middleware.JWTAuth(cfg, tokenRepo)) // Guards all routes in this group.
 		{
 			protected.GET("/me", authHandler.Me) // Fetch current user profile.
 		}

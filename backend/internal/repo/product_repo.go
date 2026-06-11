@@ -33,6 +33,12 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 	query := `
 		SELECT 
 			p.id, p.name, p.description, p.price::text, p.stock_qty, p.category_id, p.brand, p.attributes, 
+			/* Querying metric weight and dimensions (width, height, depth) */
+			p.weight_metric, p.width_metric, p.height_metric, p.depth_metric,
+			/* Querying imperial weight and dimensions (width, height, depth) */
+			p.weight_imperial, p.width_imperial, p.height_imperial, p.depth_imperial,
+			/* Compute average customer rating from active reviews */
+			COALESCE((SELECT AVG(rating) FROM reviews WHERE product_id = p.id AND is_hidden = false), 0.0) AS avg_rating,
 			COALESCE(
 				(
 					SELECT json_agg(json_build_object('id', pi.id, 'url', pi.url, 'is_main', (pi.sort_order = 0))) 
@@ -80,12 +86,24 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 		argID++
 	}
 
-	// Sort order
+	// Sort order based on user criteria
 	switch filter.Sort {
 	case "price_asc":
 		query += " ORDER BY p.price ASC"
 	case "price_desc":
 		query += " ORDER BY p.price DESC"
+	case "rating":
+		/* Sort by dynamic average customer rating descending */
+		query += " ORDER BY avg_rating DESC, p.created_at DESC"
+	case "relevance":
+		/* Sort by Full-Text Search rank if search query is provided, fallback to newest */
+		if filter.Query != "" {
+			query += fmt.Sprintf(" ORDER BY ts_rank(to_tsvector('simple', p.name || ' ' || p.description), plainto_tsquery('simple', $%d)) DESC, p.created_at DESC", argID)
+			args = append(args, filter.Query)
+			argID++
+		} else {
+			query += " ORDER BY p.created_at DESC"
+		}
 	default:
 		// Default to newest
 		query += " ORDER BY p.created_at DESC"
@@ -103,7 +121,12 @@ func (r *ProductRepo) List(ctx context.Context, filter domain.ProductFilter) ([]
 
 		// pgx handles scanning directly into map[string]any for JSONB columns!
 		if err := rows.Scan(
-			&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty, &p.CategoryID, &p.Brand, &p.Attributes, &p.Images, &p.CreatedAt, &p.UpdatedAt,
+			&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty, &p.CategoryID, &p.Brand, &p.Attributes, 
+			/* Scan the newly added metric and imperial columns into our Go domain.Product fields */
+			&p.WeightMetric, &p.WidthMetric, &p.HeightMetric, &p.DepthMetric,
+			&p.WeightImperial, &p.WidthImperial, &p.HeightImperial, &p.DepthImperial,
+			&p.AvgRating, // Scan dynamic average customer rating
+			&p.Images, &p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("repo scan failed: %w", err)
 		}
@@ -120,6 +143,12 @@ func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, 
 	row := r.pool.QueryRow(ctx, `
         SELECT 
 			p.id, p.name, p.description, p.price::text, p.stock_qty, p.category_id, p.brand, p.attributes,
+			/* Querying metric weight and dimensions (width, height, depth) */
+			p.weight_metric, p.width_metric, p.height_metric, p.depth_metric,
+			/* Querying imperial weight and dimensions (width, height, depth) */
+			p.weight_imperial, p.width_imperial, p.height_imperial, p.depth_imperial,
+			/* Compute average customer rating from active reviews */
+			COALESCE((SELECT AVG(rating) FROM reviews WHERE product_id = p.id AND is_hidden = false), 0.0) AS avg_rating,
 			COALESCE(
 				(
 					SELECT json_agg(json_build_object('id', pi.id, 'url', pi.url, 'is_main', (pi.sort_order = 0))) 
@@ -136,7 +165,12 @@ func (r *ProductRepo) GetByID(ctx context.Context, id string) (*domain.Product, 
 	var p domain.Product
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &p.Price, &p.StockQty,
-		&p.CategoryID, &p.Brand, &p.Attributes, &p.Images, &p.CreatedAt, &p.UpdatedAt,
+		&p.CategoryID, &p.Brand, &p.Attributes, 
+		/* Scan the newly added metric and imperial columns into our Go domain.Product fields */
+		&p.WeightMetric, &p.WidthMetric, &p.HeightMetric, &p.DepthMetric,
+		&p.WeightImperial, &p.WidthImperial, &p.HeightImperial, &p.DepthImperial,
+		&p.AvgRating, // Scan dynamic average customer rating
+		&p.Images, &p.CreatedAt, &p.UpdatedAt,
 	)
 
 	if err != nil {

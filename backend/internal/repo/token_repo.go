@@ -121,3 +121,30 @@ func (r *TokenRepo) RevokeAndRotate(ctx context.Context, oldID string, newID str
 	`, oldID, newID)
 	return err
 }
+
+// BlacklistAccessToken records a revoked access token's JTI.
+func (r *TokenRepo) BlacklistAccessToken(ctx context.Context, jti string, expiresAt time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO revoked_tokens (jti, expires_at)
+		VALUES ($1, $2)
+		ON CONFLICT (jti) DO NOTHING
+	`, jti, expiresAt)
+	return err
+}
+
+// IsAccessTokenBlacklisted checks if an access token's JTI has been revoked.
+func (r *TokenRepo) IsAccessTokenBlacklisted(ctx context.Context, jti string) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM revoked_tokens
+			WHERE jti = $1
+		)
+	`, jti).Scan(&exists)
+	if err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
