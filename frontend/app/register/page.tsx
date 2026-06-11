@@ -46,7 +46,11 @@ export default function RegisterPage() {
             router.push('/');
             router.refresh();
         } catch (err: any) {
-            setError(err.response?.data?.error || 'Registration failed. Please try again.');
+            const errorData = err.response?.data?.error;
+            const errorMsg = typeof errorData === 'object' && errorData !== null
+                ? (errorData.message || 'Registration failed. Please try again.')
+                : (errorData || 'Registration failed. Please try again.');
+            setError(errorMsg);
             // Reset reCAPTCHA on error so the user can try again
             if (recaptchaRef.current) {
                 recaptchaRef.current.reset();

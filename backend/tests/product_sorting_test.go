@@ -35,6 +35,20 @@ func TestProductRepo_SortByRating(t *testing.T) {
 	// Initialize product repository
 	r := repo.NewProductRepo(pool)
 
+	// Clean up and seed test reviews dynamically to handle DB truncation
+	_, _ = pool.Exec(ctx, "DELETE FROM reviews WHERE user_id IS NULL")
+	_, err = pool.Exec(ctx, `
+		INSERT INTO reviews (product_id, rating, title, body)
+		VALUES 
+			((SELECT id FROM products WHERE name = 'Smartphone X Pro' LIMIT 1), 5, 'Loistava', 'Erittäin hyvä puhelin, loistava kamera!'),
+			((SELECT id FROM products WHERE name = 'Smartphone X Pro' LIMIT 1), 4, 'Hyvä ostos', 'Toimii suorituskykyisesti ja akku kestää.'),
+			((SELECT id FROM products WHERE name = 'Laptop UltraBook' LIMIT 1), 3, 'Keskinkertainen', 'Hieman hidas raskaassa käytössä, mutta kevyt kuljettaa.')
+	`)
+	if err != nil {
+		t.Fatalf("Failed to seed reviews for sorting test: %v", err)
+	}
+	defer pool.Exec(ctx, "DELETE FROM reviews WHERE user_id IS NULL")
+
 	// Filter with rating sort
 	filter := domain.ProductFilter{
 		Sort: "rating",

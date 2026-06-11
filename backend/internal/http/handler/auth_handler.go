@@ -100,6 +100,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	if res.MFAPending {
+		c.JSON(http.StatusOK, gin.H{
+			"mfa_pending": true,
+			"mfa_token":   res.MFAToken,
+		})
+		return
+	}
+
 	setRefreshCookie(c, h.cfg, res.RefreshToken, 7*24*time.Hour)
 
 	c.JSON(http.StatusOK, gin.H{
@@ -174,9 +182,10 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id":    user.ID,
-		"email": user.Email,
-		"role":  user.Role,
+		"id":           user.ID,
+		"email":        user.Email,
+		"role":         user.Role,
+		"totp_enabled": user.TOTPEnabled,
 	})
 }
 
@@ -266,4 +275,109 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "email verified successfully"})
+}
+
+// MFAVerify handles POST /auth/mfa/verify.
+func (h *AuthHandler) MFAVerify(c *gin.Context) {
+	var req struct {
+		MFAToken string `json:"mfa_token" binding:"required"`
+		Code     string `json:"code" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	res, err := h.svc.VerifyMFA(c.Request.Context(), req.MFAToken, req.Code)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	setRefreshCookie(c, h.cfg, res.RefreshToken, 7*24*time.Hour)
+
+	c.JSON(http.StatusOK, gin.H{
+		"access_token": res.AccessToken,
+		"user_id":      res.UserID,
+		"role":         res.Role,
+	})
+}
+
+// Setup2FA handles POST /users/2fa/setup (protected).
+func (h *AuthHandler) Setup2FA(c *gin.Context) {
+	userIDStr, ok := c.Get("user_id")
+	if !ok {
+		writeError(c, service.ErrUnauthorized)
+		return
+	}
+
+	user, err := h.svc.GetUser(c.Request.Context(), userIDStr.(string))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	secret, otpauthURL, err := h.svc.Setup2FA(c.Request.Context(), user.ID, user.Email)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"secret":      secret,
+		"otpauth_url": otpauthURL,
+	})
+}
+
+// Verify2FA handles POST /users/2fa/verify (protected).
+func (h *AuthHandler) Verify2FA(c *gin.Context) {
+	userIDStr, ok := c.Get("user_id")
+	if !ok {
+		writeError(c, service.ErrUnauthorized)
+		return
+	}
+
+	var req struct {
+		Code string `json:"code" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	err := h.svc.Confirm2FA(c.Request.Context(), userIDStr.(string), req.Code)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "2FA activated successfully"})
+}
+
+// Disable2FA handles POST /users/2fa/disable (protected).
+func (h *AuthHandler) Disable2FA(c *gin.Context) {
+	userIDStr, ok := c.Get("user_id")
+	if !ok {
+		writeError(c, service.ErrUnauthorized)
+		return
+	}
+
+	var req struct {
+		Password string `json:"password" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+
+	err := h.svc.Disable2FA(c.Request.Context(), userIDStr.(string), req.Password)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "2FA disabled successfully"})
 }

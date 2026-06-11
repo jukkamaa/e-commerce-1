@@ -47,7 +47,7 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 
 	// Query user row by email.
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, email, password_hash, role, is_email_verified, created_at, updated_at
+		SELECT id, email, password_hash, role, is_email_verified, totp_enabled, created_at, updated_at
 		FROM users
 		WHERE email = $1
 	`, email).Scan( // Scan maps data to the domain.User struct
@@ -56,6 +56,7 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 		&u.PasswordHash,
 		&u.Role,
 		&u.IsEmailVerified,
+		&u.TOTPEnabled,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 	)
@@ -75,7 +76,7 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error)
 	var u domain.User // destination struct
 
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, email, NULL::text as password_hash, role, is_email_verified, created_at, updated_at
+		SELECT id, email, NULL::text as password_hash, role, is_email_verified, totp_enabled, created_at, updated_at
 		FROM users
 		WHERE id = $1
 	`, id).Scan( // Scan maps data to the domain.User struct
@@ -84,6 +85,7 @@ func (r *UserRepo) GetByID(ctx context.Context, id string) (*domain.User, error)
 		&u.PasswordHash,
 		&u.Role,
 		&u.IsEmailVerified,
+		&u.TOTPEnabled,
 		&u.CreatedAt,
 		&u.UpdatedAt,
 	)
@@ -175,3 +177,40 @@ func (r *UserRepo) VerifyEmail(ctx context.Context, tokenHash string) error {
 
 	return tx.Commit(ctx)
 }
+
+// GetTOTPState retrieves the encrypted TOTP secret and enable flag for a user.
+func (r *UserRepo) GetTOTPState(ctx context.Context, userID string) (encryptedSecret *string, enabled bool, err error) {
+	err = r.pool.QueryRow(ctx, `
+		SELECT totp_secret_encrypted, totp_enabled
+		FROM users
+		WHERE id = $1
+	`, userID).Scan(&encryptedSecret, &enabled)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, domain.ErrNotFound
+		}
+		return nil, false, err
+	}
+	return encryptedSecret, enabled, nil
+}
+
+// UpdateTOTPSecret sets or updates the encrypted secret for a user.
+func (r *UserRepo) UpdateTOTPSecret(ctx context.Context, userID string, encryptedSecret *string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE users
+		SET totp_secret_encrypted = $1, updated_at = CURRENT_TIMESTAMP
+		WHERE id = $2
+	`, encryptedSecret, userID)
+	return err
+}
+
+// UpdateTOTPEnabled toggles the 2FA activation flag for a user.
+func (r *UserRepo) UpdateTOTPEnabled(ctx context.Context, userID string, enabled bool) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE users
+		SET totp_enabled = $1, updated_at = CURRENT_TIMESTAMP
+		WHERE id = $2
+	`, enabled, userID)
+	return err
+}
+

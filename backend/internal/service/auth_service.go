@@ -36,6 +36,8 @@ type AuthResult struct {
 	RefreshToken string // Raw refresh token (to be stored as httpOnly cookie).
 	UserID       string // User id.
 	Role         string // User role.
+	MFAPending   bool   // True if user has 2FA enabled and needs to verify code.
+	MFAToken     string // Short-lived token used to complete 2FA verification.
 }
 
 // --- REGISTER ---
@@ -98,6 +100,20 @@ func (s *AuthService) Login(ctx context.Context, email string, password string) 
 	// Verify password matches hash.
 	if err := util.CheckPassword(*u.PasswordHash, password); err != nil { // Compare bcrypt hash vs plain.
 		return nil, ErrInvalidCredentials
+	}
+
+	// If ok, check 2FA status.
+	if u.TOTPEnabled {
+		mfaToken, err := s.newMFAPendingToken(u.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &AuthResult{
+			MFAPending: true,
+			MFAToken:   mfaToken,
+			UserID:     u.ID,
+			Role:       u.Role,
+		}, nil
 	}
 
 	// If ok, issue tokens.
@@ -369,4 +385,149 @@ func (s *AuthService) BlacklistAccessToken(ctx context.Context, tokenStr string)
 	}
 
 	return s.tokens.BlacklistAccessToken(ctx, jti, expiresAt)
+}
+
+// newMFAPendingToken builds and signs a short-lived token for MFA verification
+func (s *AuthService) newMFAPendingToken(userID string) (string, error) {
+	now := time.Now()
+	claims := jwt.MapClaims{
+		"sub":         userID,
+		"mfa_pending": true,
+		"iat":         now.Unix(),
+		"exp":         now.Add(5 * time.Minute).Unix(),
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString([]byte(s.cfg.JWTAccessSecret))
+}
+
+func (s *AuthService) getTOTPEncryptionKey() []byte {
+	keyStr := s.cfg.TOTPEncryptionKey
+	if keyStr == "" {
+		hash := sha256.Sum256([]byte(s.cfg.JWTAccessSecret))
+		return hash[:]
+	}
+	hash := sha256.Sum256([]byte(keyStr))
+	return hash[:]
+}
+
+// VerifyMFA checks the short-lived MFA token and the TOTP code to complete login.
+func (s *AuthService) VerifyMFA(ctx context.Context, mfaToken string, code string) (*AuthResult, error) {
+	token, err := jwt.Parse(mfaToken, func(t *jwt.Token) (any, error) {
+		if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+			return nil, jwt.ErrTokenSignatureInvalid
+		}
+		return []byte(s.cfg.JWTAccessSecret), nil
+	})
+	if err != nil || token == nil || !token.Valid {
+		return nil, ErrUnauthorized
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return nil, ErrUnauthorized
+	}
+
+	mfaPending, _ := claims["mfa_pending"].(bool)
+	userID, _ := claims["sub"].(string)
+	if !mfaPending || userID == "" {
+		return nil, ErrUnauthorized
+	}
+
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	encryptedSecret, enabled, err := s.users.GetTOTPState(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !enabled || encryptedSecret == nil {
+		return nil, ErrUnauthorized
+	}
+
+	secret, err := util.Decrypt(*encryptedSecret, s.getTOTPEncryptionKey())
+	if err != nil {
+		return nil, err
+	}
+
+	if !util.VerifyTOTPCode(secret, code) {
+		return nil, ErrInvalidCredentials
+	}
+
+	return s.issueTokens(ctx, u.ID, u.Role)
+}
+
+// Setup2FA generates a new TOTP secret for the user, encrypts it, and returns the secret & URI.
+func (s *AuthService) Setup2FA(ctx context.Context, userID string, userEmail string) (string, string, error) {
+	secret, err := util.GenerateTOTPSecret()
+	if err != nil {
+		return "", "", err
+	}
+
+	encryptedSecret, err := util.Encrypt(secret, s.getTOTPEncryptionKey())
+	if err != nil {
+		return "", "", err
+	}
+
+	err = s.users.UpdateTOTPSecret(ctx, userID, &encryptedSecret)
+	if err != nil {
+		return "", "", err
+	}
+
+	otpauthURL := fmt.Sprintf("otpauth://totp/I-Love-Shopping:%s?secret=%s&issuer=I-Love-Shopping", userEmail, secret)
+	return secret, otpauthURL, nil
+}
+
+// Confirm2FA verifies the pending secret code and sets totp_enabled to true.
+func (s *AuthService) Confirm2FA(ctx context.Context, userID string, code string) error {
+	encryptedSecret, _, err := s.users.GetTOTPState(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if encryptedSecret == nil {
+		return fmt.Errorf("2FA setup not initialized")
+	}
+
+	secret, err := util.Decrypt(*encryptedSecret, s.getTOTPEncryptionKey())
+	if err != nil {
+		return err
+	}
+
+	if !util.VerifyTOTPCode(secret, code) {
+		return fmt.Errorf("invalid verification code")
+	}
+
+	return s.users.UpdateTOTPEnabled(ctx, userID, true)
+}
+
+// Disable2FA validates user password and disables 2FA.
+func (s *AuthService) Disable2FA(ctx context.Context, userID string, password string) error {
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	// For security, fetch user by email to compare password_hash.
+	userWithHash, err := s.users.GetByEmail(ctx, u.Email)
+	if err != nil {
+		return err
+	}
+
+	if userWithHash.PasswordHash == nil {
+		return ErrInvalidCredentials
+	}
+
+	if err := util.CheckPassword(*userWithHash.PasswordHash, password); err != nil {
+		return ErrInvalidCredentials
+	}
+
+	err = s.users.UpdateTOTPSecret(ctx, userID, nil)
+	if err != nil {
+		return err
+	}
+
+	return s.users.UpdateTOTPEnabled(ctx, userID, false)
 }

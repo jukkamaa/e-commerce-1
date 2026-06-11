@@ -37,6 +37,7 @@ type Config struct {
 	SMTPPort string // SMTP Port
 	SMTPFrom string // SMTP From email
 
+	TOTPEncryptionKey string // Encryption key for TOTP secrets
 }
 
 // Load reads environment variables and returns Config with defaults.
@@ -72,6 +73,8 @@ func Load() Config {
 		SMTPHost: getEnv("SMTP_HOST", "mailpit"),
 		SMTPPort: getEnv("SMTP_PORT", "1025"),
 		SMTPFrom: getEnv("SMTP_FROM", "noreply@example.com"),
+
+		TOTPEncryptionKey: getEnv("TOTP_ENCRYPTION_KEY", ""),
 	}
 }
 
