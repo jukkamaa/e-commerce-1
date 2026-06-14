@@ -126,6 +126,18 @@ services:
   # (Currently commented out until Dockerfiles are ready)
   # =========================================================================
   
+  db-migrate:
+    image: migrate/migrate
+    container_name: ecommerce-migrate
+    env_file:
+      - .env
+    volumes:
+      - ./backend/migrations:/migrations
+    command: -path=/migrations -database "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable" up
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build: ./backend # Build context from backend folder
     container_name: ecommerce-api
@@ -136,10 +148,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy # Wait for DB healthcheck
-      #rabbitmq:
-      #  condition: service_started
-      #elasticsearch:
-      #  condition: service_started
+      db-migrate:
+        condition: service_completed_successfully
     environment:
       POSTGRES_PORT: 5432 # Override env file (which has 5433 for host) to use internal port
   
