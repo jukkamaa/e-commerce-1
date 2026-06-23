@@ -1,5 +1,10 @@
 .env
-E-Commerce Platform (B2C) Project plan
 .vscode/settings.json
-Testausvalmiusraportti (Test Readiness Report).md
 x11forwarding
+
+backend/api
+
+cookies.txt
+cookies_old.txt
+infra/cookies.txt
+infra/cookies_old.txt

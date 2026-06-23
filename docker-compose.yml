@@ -108,8 +108,8 @@ services:
     env_file:
       - .env # Load secrets if needed
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
     volumes:
       # Mount provisioning configs (datasources/dashboards)
       - ./infra/docker/grafana/provisioning:/etc/grafana/provisioning:ro
